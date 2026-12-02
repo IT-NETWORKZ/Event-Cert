@@ -20,6 +20,8 @@ import {
   MessagesSquare,
   Phone,
   Plus,
+  Sparkles,
+  Ticket,
   UserPlus,
   Users,
   X,
@@ -119,6 +121,44 @@ const defaultEvent = {
   image: "",
 };
 
+// base url of the backend (guest photos come as relative paths)
+const API_BASE = "https://localhost:7151";
+
+// DUMMY guests (shown for now). Set to false to use the guests sent by the API.
+const USE_DUMMY_GUESTS = true;
+const dummyGuests = [
+  { name: "Dr. Anil Deshmukh", designation: "Chief Technology Officer", company: "TechNova Solutions", role: "Chief Guest", gender: "Male" },
+  { name: "Ms. Priya Kulkarni", designation: "Senior Cloud Architect", company: "Infosys Ltd", role: "Speaker", gender: "Female" },
+  { name: "Mr. Rahul Sharma", designation: "Head of Cyber Security", company: "Wipro Technologies", role: "Judge", gender: "Male" },
+  { name: "Dr. Sneha Joshi", designation: "AI Research Scientist", company: "IIT Bombay", role: "Speaker", gender: "Female" },
+  { name: "Mr. Amit Verma", designation: "VP - Engineering", company: "TCS Digital", role: "Guest of Honour", gender: "Male" },
+  { name: "Ms. Neha Patil", designation: "Director - Talent Acquisition", company: "Capgemini India", role: "Judge", gender: "Female" },
+].map((g) => ({ ...g, image: genderIcon(g.gender) }));
+
+// accepts the guest object of the API in any common naming
+const normalizeGuests = (list) =>
+  (Array.isArray(list) ? list : [])
+    .map((g) => {
+      const raw = g.image || g.photo || g.guestImage || g.imageUrl || "";
+      return {
+        name: g.name || g.guestName || "",
+        designation: g.designation || g.guestDesignation || "",
+        company: g.company || g.companyName || g.organization || "",
+        role: g.role || g.guestType || "",
+        image: raw && raw.startsWith("/") ? `${API_BASE}${raw}` : raw,
+      };
+    })
+    .filter((g) => g.name);
+
+const initialsOf = (name) =>
+  String(name || "")
+    .replace(/^(dr|mr|ms|mrs|prof)\.?\s+/i, "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
 const buildEvent = (picked) => {
   const e = { ...defaultEvent, ...(picked || {}) };
   const [datePart, timePart = "10:00"] = String(e.date || "").split("T");
@@ -142,6 +182,8 @@ const buildEvent = (picked) => {
       "For any query, call the contact number given above.",
     ],
     images,
+    banner: e.banner || "",
+    guests: USE_DUMMY_GUESTS ? dummyGuests : normalizeGuests(picked?.guests),
   };
 };
 
@@ -207,6 +249,18 @@ const Event = () => {
   const [attQr, setAttQr] = useState(""); // attendance QR of this event
   const [qrOpen, setQrOpen] = useState(false);
   const [profilePreview, setProfilePreview] = useState("");
+  const [bannerFailed, setBannerFailed] = useState(false); // banner url could not be loaded
+  const [bannerLoaded, setBannerLoaded] = useState(false);
+  const hasBanner = Boolean(event.banner) && !bannerFailed;
+
+  // chief guest / speakers / judges modal
+  const [guestOpen, setGuestOpen] = useState(false);
+  const [guestIdx, setGuestIdx] = useState(0);
+  const [guestImgFailed, setGuestImgFailed] = useState({});
+  const [guestImgLoaded, setGuestImgLoaded] = useState({});
+  const [guestLoading, setGuestLoading] = useState(false); // skeleton while the modal opens
+  const guestCount = event.guests.length;
+  const GUEST_DELAY = 4500; // auto slide time in ms
 
   // registration form
   const [regType, setRegType] = useState("Individual");
@@ -248,6 +302,10 @@ const Event = () => {
   // new event opened -> start from the first picture / clean form
   useEffect(() => {
     setImgIdx(0);
+    setBannerFailed(false);
+    setBannerLoaded(false);
+    setGuestOpen(false);
+    setGuestImgFailed({});
     window.scrollTo({ top: 0 });
   }, [event.id, params]);
 
@@ -270,6 +328,42 @@ const Event = () => {
 
   const changeImage = (step) =>
     setImgIdx((i) => (i + step + imageCount) % imageCount);
+
+  const changeGuest = (step) =>
+    setGuestIdx((i) => (guestCount ? (i + step + guestCount) % guestCount : 0));
+
+  const openGuests = () => {
+    setGuestIdx(0);
+    setGuestImgLoaded({});
+    setGuestLoading(true);
+    setGuestOpen(true);
+  };
+
+  // skeleton shows for a moment when the modal opens
+  useEffect(() => {
+    if (!guestOpen) return undefined;
+    const t = setTimeout(() => setGuestLoading(false), 1100);
+    return () => clearTimeout(t);
+  }, [guestOpen]);
+
+  // guest modal: auto slide + keyboard
+  useEffect(() => {
+    if (!guestOpen || guestLoading || guestCount < 2) return undefined;
+    const t = setInterval(() => setGuestIdx((i) => (i + 1) % guestCount), GUEST_DELAY);
+    return () => clearInterval(t);
+  }, [guestOpen, guestLoading, guestCount, guestIdx]);
+
+  useEffect(() => {
+    if (!guestOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setGuestOpen(false);
+      if (e.key === "ArrowLeft") changeGuest(-1);
+      if (e.key === "ArrowRight") changeGuest(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guestOpen, guestCount]);
 
   /* ---------------- error helpers ---------------- */
   const clearError = (key) =>
@@ -473,6 +567,10 @@ const Event = () => {
   );
 
   /* ---------------- UI ---------------- */
+  const [, leafMonth, leafDay] = String(event.startDate).split("-");
+  const goRegister = () =>
+    document.getElementById("evp-register")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   return (
     <div className="evp-page">
       <div className="evp-container">
@@ -482,9 +580,28 @@ const Event = () => {
 
         {/* ===== PAGE HEADING ===== */}
         <div className="evp-heading">
+          <span className="evp-eyebrow"><Sparkles size={14} /> You&apos;re Invited</span>
           <h2>Event Registration</h2>
           <p>Register yourself or your team for this event</p>
           <div className="evp-line" />
+        </div>
+
+        {/* ===== EVENT BANNER (image comes from the events API) ===== */}
+        <div className={`evp-banner ${hasBanner ? (bannerLoaded ? "loaded" : "loading") : "empty"}`}>
+          {hasBanner ? (
+            <img
+              src={event.banner}
+              alt={`${event.title} banner`}
+              onLoad={() => setBannerLoaded(true)}
+              onError={() => setBannerFailed(true)}
+            />
+          ) : (
+            <div className="evp-banner-empty">
+              <Images size={34} />
+              <strong>Image Yet to be Upload</strong>
+              <span>Banner size 1128 x 251 px (JPG, JPEG or PNG)</span>
+            </div>
+          )}
         </div>
 
         {/* ===== EVENT HERO ===== */}
@@ -506,7 +623,19 @@ const Event = () => {
                 <p>Scan this QR code to mark your attendance.</p>
               </div>
             )}
-            <h2 className="evp-event-title">{event.title}</h2>
+            <div className="evp-title-row">
+              <div className="evp-date-leaf" aria-hidden="true">
+                <span>{MONTHS[Number(leafMonth) - 1] || ""}</span>
+                <b>{leafDay}</b>
+              </div>
+              <h2 className="evp-event-title">{event.title}</h2>
+            </div>
+
+            <div className="evp-chips">
+              <span className="evp-chip"><Globe size={14} /> {event.mode}</span>
+              <span className="evp-chip evp-chip-fee"><IndianRupee size={14} /> {event.entry ? event.entry.toFixed(2) : "Free"}</span>
+              <span className="evp-chip evp-chip-time"><Clock size={14} /> {fmtTime(event.time)}</span>
+            </div>
 
             <div className="evp-meta-grid">
               <div className="evp-meta">
@@ -547,13 +676,22 @@ const Event = () => {
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><Phone size={18} /></span>
+                <span className="evp-meta-icon"><Users size={18} /></span>
                 <div>
-                  <span className="evp-meta-label">Contact</span>
-                  <span className="evp-meta-value">{event.contact}</span>
+                  <span className="evp-meta-label">Chief Guest / Speakers / Judges</span>
+                  <button type="button" className="evp-guest-btn" onClick={openGuests}>
+                    <span className="evp-guest-btn-ic"><Users size={15} /></span>
+                    <span>View Guest</span>
+                    {guestCount > 0 && <b>{guestCount}</b>}
+                    <ChevronRight size={16} className="evp-guest-btn-go" />
+                  </button>
                 </div>
               </div>
             </div>
+
+            <button type="button" className="evp-cta" onClick={goRegister}>
+              <Ticket size={18} /> Register Now <ChevronRight size={18} />
+            </button>
           </div>
 
           {/* gallery */}
@@ -583,6 +721,43 @@ const Event = () => {
               <span>View Event Images</span>
               <b>{imageCount}</b>
             </button>
+          </div>
+        </div>
+
+        {/* ===== EVENT DESCRIPTION ===== */}
+        <div className="evp-desc-card evp-desc-top">
+          <h4 className="evp-org">
+            <Building2 size={22} /> {event.org}
+          </h4>
+
+          <div className="evp-two-cards">
+            <div className="evp-detail">
+              <div className="evp-detail-head">
+                <span className="evp-detail-icon"><Info size={19} /></span>
+                <div>
+                  <h3>About</h3>
+                  <span>Event Overview</span>
+                </div>
+              </div>
+              <div className="evp-detail-body">{event.about}</div>
+            </div>
+
+            <div className="evp-detail">
+              <div className="evp-detail-head">
+                <span className="evp-detail-icon alt"><ClipboardList size={19} /></span>
+                <div>
+                  <h3>Instructions</h3>
+                  <span>Important Information</span>
+                </div>
+              </div>
+              <div className="evp-detail-body">
+                <ul>
+                  {event.instructions.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -775,42 +950,8 @@ const Event = () => {
           </form>
         </div>
 
-        {/* ===== EVENT DESCRIPTION ===== */}
+        {/* ===== PAYMENT + PARTICIPANTS ===== */}
         <div className="evp-desc-card">
-          <h4 className="evp-org">
-            <Building2 size={22} /> {event.org}
-          </h4>
-
-          <div className="evp-two-cards">
-            <div className="evp-detail">
-              <div className="evp-detail-head">
-                <span className="evp-detail-icon"><Info size={19} /></span>
-                <div>
-                  <h3>About</h3>
-                  <span>Event Overview</span>
-                </div>
-              </div>
-              <div className="evp-detail-body">{event.about}</div>
-            </div>
-
-            <div className="evp-detail">
-              <div className="evp-detail-head">
-                <span className="evp-detail-icon alt"><ClipboardList size={19} /></span>
-                <div>
-                  <h3>Instructions</h3>
-                  <span>Important Information</span>
-                </div>
-              </div>
-              <div className="evp-detail-body">
-                <ul>
-                  {event.instructions.map((t) => (
-                    <li key={t}>{t}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-
           {/* ===== PAYMENT ===== */}
           <h3 className="evp-payment-title">Payment Details</h3>
 
@@ -890,6 +1031,126 @@ const Event = () => {
             </button>
           )}
           {imageCount > 1 && <div className="evp-modal-counter">{imgIdx + 1} / {imageCount}</div>}
+        </div>
+      )}
+
+      {/* ===== CHIEF GUEST / SPEAKERS / JUDGES MODAL ===== */}
+      {guestOpen && (
+        <div className="evp-overlay evp-guest-overlay" onClick={() => setGuestOpen(false)}>
+          <div
+            className="evp-guest-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="evp-guest-top">
+              <div className="evp-guest-top-title">
+                <span className="evp-guest-top-icon"><Users size={22} /></span>
+                <div>
+                  <h3>Chief Guest / Speakers / Judges</h3>
+                  <span>{event.title}</span>
+                </div>
+              </div>
+              <button type="button" className="evp-guest-x" onClick={() => setGuestOpen(false)} aria-label="Close guests">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="evp-guest-body">
+              {guestLoading ? (
+                /* ---------- skeleton ---------- */
+                <div className="evp-guest-stage">
+                  {[-1, 1, 0].map((d) => (
+                    <div className="evp-gcard evp-gskel" key={d} style={{ "--d": d, "--ad": Math.abs(d) }}>
+                      <div className="evp-sk evp-sk-photo" />
+                      <div className="evp-sk evp-sk-pill" />
+                      <div className="evp-sk evp-sk-line w70" />
+                      <div className="evp-sk evp-sk-line w50" />
+                      <div className="evp-sk evp-sk-box" />
+                    </div>
+                  ))}
+                </div>
+              ) : guestCount === 0 ? (
+                <p className="evp-guest-empty">Guests will be announced soon.</p>
+              ) : (
+                <div className="evp-guest-stage">
+                  {event.guests.map((g, i) => {
+                    let d = i - guestIdx;
+                    if (d > guestCount / 2) d -= guestCount;
+                    if (d < -guestCount / 2) d += guestCount;
+                    const ad = Math.abs(d);
+                    const showImg = g.image && !guestImgFailed[i];
+                    return (
+                      <div
+                        key={`${g.name}-${i}`}
+                        className={`evp-gcard${d === 0 ? " active" : ""}${ad > 2 ? " far" : ""}`}
+                        style={{ "--d": d, "--ad": ad, zIndex: 20 - ad }}
+                        onClick={() => d !== 0 && setGuestIdx(i)}
+                      >
+                        <div className={`evp-gcard-photo${showImg && !guestImgLoaded[i] ? " sk" : ""}`}>
+                          {showImg ? (
+                            <img
+                              src={g.image}
+                              alt={g.name}
+                              onLoad={() => setGuestImgLoaded((p) => ({ ...p, [i]: true }))}
+                              onError={() => setGuestImgFailed((p) => ({ ...p, [i]: true }))}
+                            />
+                          ) : (
+                            <span className="evp-guest-initials">{initialsOf(g.name)}</span>
+                          )}
+                        </div>
+                        {g.role && <span className="evp-guest-role">{g.role}</span>}
+                        <h4 className="evp-guest-name">{g.name}</h4>
+                        {g.designation && <p className="evp-guest-desig">{g.designation}</p>}
+                        {g.company && (
+                          <p className="evp-guest-company"><Building2 size={15} /> {g.company}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!guestLoading && guestCount > 1 && (
+                <>
+                  <button type="button" className="evp-guest-arrow prev" onClick={() => changeGuest(-1)} aria-label="Previous guest">
+                    <ChevronLeft size={26} />
+                  </button>
+                  <button type="button" className="evp-guest-arrow next" onClick={() => changeGuest(1)} aria-label="Next guest">
+                    <ChevronRight size={26} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {!guestLoading && guestCount > 1 && (
+              <>
+                <div className="evp-guest-foot">
+                  <button type="button" className="evp-guest-nav" onClick={() => changeGuest(-1)}>
+                    <ChevronLeft size={16} /> Previous
+                  </button>
+                  <div className="evp-guest-mid">
+                    <div className="evp-guest-dots">
+                      {event.guests.map((g, i) => (
+                        <button
+                          type="button"
+                          key={`${g.name}-dot-${i}`}
+                          className={i === guestIdx ? "on" : ""}
+                          onClick={() => setGuestIdx(i)}
+                          aria-label={`Show ${g.name}`}
+                        />
+                      ))}
+                    </div>
+                    <div className="evp-guest-count">
+                      {guestIdx + 1} / {guestCount}
+                    </div>
+                  </div>
+                  <button type="button" className="evp-guest-nav" onClick={() => changeGuest(1)}>
+                    Next <ChevronRight size={16} />
+                  </button>
+                </div>
+                <div className="evp-guest-progress"><span key={guestIdx} style={{ animationDuration: `${GUEST_DELAY}ms` }} /></div>
+              </>
+            )}
+          </div>
         </div>
       )}
 

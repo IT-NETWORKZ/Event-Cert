@@ -22,7 +22,7 @@
   overflow: hidden;
 }
 
-.add-event-container * { font-family: inherit; }
+.add-event-container * { font-family: inherit; box-sizing: border-box; }
 
 /* ---------- Title = teal banner like the sidebar ---------- */
 .form-main-title {
@@ -76,7 +76,7 @@
   line-height: 1.7;
 }
 
-/* ---------- Subscription plan pills ---------- */
+/* ---------- Pills (subscription plan + registration type) ---------- */
 .duration-grid {
   display: flex;
   flex-wrap: wrap;
@@ -105,6 +105,9 @@
   margin: 0;
   width: 16px;
   height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  min-height: 0;
 }
 
 .duration-label:hover {
@@ -112,7 +115,7 @@
   border-color: var(--ev-teal);
 }
 
-/* selected plan = filled teal pill */
+/* selected pill = filled teal */
 .duration-label.active,
 .duration-label:has(input:checked) {
   background: var(--ev-grad);
@@ -124,10 +127,12 @@
 .duration-label.active input[type="radio"],
 .duration-label:has(input:checked) input[type="radio"] { accent-color: #ffffff; }
 
+.reg-type-grid { margin-bottom: 20px; }
+
 /* ---------- Form grid ---------- */
 .form-fields-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 24px;
   row-gap: 20px;
   margin-bottom: 20px;
@@ -137,6 +142,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .form-group.full-width { grid-column: span 2; }
@@ -150,12 +156,23 @@
 
 .required { color: #e63946; }
 
+.field-note {
+  font-size: 12px;
+  color: var(--ev-muted);
+  margin-top: 2px;
+}
+
 .form-group input,
 .form-group select,
 .textarea-group textarea {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  height: auto;
+  min-height: 48px;
   padding: 12px 16px;
   font-size: 14px;
+  line-height: 1.4;
   border: 1px solid var(--ev-teal-line);
   border-radius: 12px;
   background-color: #fbfefd;
@@ -181,21 +198,52 @@
   box-shadow: 0 0 0 3px rgba(0, 150, 136, 0.15);
 }
 
-/* File input: teal "Choose file" button */
-.form-group input[type="file"] { padding: 8px 12px; cursor: pointer; }
+/* ---------- File input: button stays INSIDE the box ---------- */
+.form-group input[type="file"] {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--ev-muted);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .form-group input[type="file"]::file-selector-button {
-  margin-right: 12px;
-  padding: 7px 16px;
+  flex-shrink: 0;
+  margin: 0 12px 0 0;
+  padding: 8px 16px;
   border: none;
   border-radius: 20px;
   background: var(--ev-teal);
   color: #ffffff;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
   transition: background .2s;
 }
 .form-group input[type="file"]::file-selector-button:hover { background: var(--ev-teal-dark); }
+
+/* Safari / older WebKit */
+.form-group input[type="file"]::-webkit-file-upload-button {
+  flex-shrink: 0;
+  margin: 0 12px 0 0;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 20px;
+  background: var(--ev-teal);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
 
 /* ---------- Text areas ---------- */
 .textarea-group {
@@ -205,7 +253,7 @@
   margin-bottom: 20px;
 }
 
-.textarea-group textarea { height: 100px; resize: none; }
+.textarea-group textarea { height: 100px; min-height: 100px; resize: none; }
 
 .char-counter {
   text-align: right;
@@ -214,7 +262,7 @@
   margin-top: 2px;
 }
 
-/* ---------- Team size block (shown for team events) ---------- */
+/* ---------- Team size block ---------- */
 .conditional-team-section {
   margin-top: 15px;
   background-color: #f1faf9;
@@ -222,6 +270,81 @@
   border-radius: 12px;
   border-left: 4px solid var(--ev-teal);
 }
+
+/* ---------- Registration limits ---------- */
+.reg-limits-grid {
+  background: #f6fbfa;
+  border: 1px solid var(--ev-teal-line);
+  border-left: 4px solid var(--ev-teal);
+  border-radius: 14px;
+  padding: 18px 20px;
+}
+
+/* ---------- Domains ---------- */
+.domains-section {
+  background: #f6fbfa;
+  border: 1px dashed #8cc9c1;
+  border-radius: 16px;
+  padding: 20px 22px;
+  margin: 8px 0 24px;
+}
+
+.domains-head .section-label { margin-bottom: 4px; }
+
+.domains-help {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ev-muted);
+}
+
+.domain-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 20px;
+  row-gap: 14px;
+  padding: 16px 44px 16px 16px;
+  margin-bottom: 14px;
+  background: #ffffff;
+  border: 1px solid var(--ev-teal-line);
+  border-radius: 14px;
+  box-shadow: 0 3px 10px rgba(0, 105, 92, .06);
+}
+
+.domain-remove-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #fdecee;
+  color: #e63946;
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.domain-remove-btn:hover { background: #e63946; color: #ffffff; }
+
+.add-domain-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 22px;
+  border: 1.5px dashed var(--ev-teal);
+  border-radius: 30px;
+  background: #ffffff;
+  color: var(--ev-teal-dark);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .2s;
+}
+.add-domain-btn:hover { background: var(--ev-teal); color: #ffffff; }
 
 /* ---------- Checkbox ---------- */
 .checkbox-container { margin: 25px 0; }
@@ -281,6 +404,15 @@
   margin: 0 0 20px 0;
 }
 
+.payment-title:has(+ .payment-sub) { margin-bottom: 4px; }
+
+.payment-sub {
+  text-align: center;
+  font-size: 13px;
+  color: var(--ev-muted);
+  margin: 0 0 18px;
+}
+
 .payment-title.sub-title {
   margin: 25px 0 20px 0;
   border-top: 1px dashed #b7dcd7;
@@ -290,6 +422,7 @@
 .payment-methods-row {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   gap: 20px;
   margin-bottom: 25px;
 }
@@ -324,6 +457,8 @@
 .form-actions {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 30px;
 }
 
@@ -348,20 +483,9 @@
 }
 
 .btn-submit-event:active { transform: translateY(0); }
+.btn-submit-event:disabled { opacity: .7; cursor: not-allowed; transform: none; }
 
-/* ---------- Tablet / mobile ---------- */
-@media (max-width: 768px) {
-  .add-event-container { padding: 0 18px 24px; margin: 10px; border-radius: 18px; }
-  .form-main-title { margin: 0 -18px 22px; font-size: 22px; padding: 22px 16px; }
-  .form-fields-grid { grid-template-columns: 1fr; row-gap: 16px; }
-  .form-group.full-width { grid-column: span 1; }
-  .payment-methods-row { flex-direction: column; align-items: center; gap: 12px; }
-  .pay-method-btn { width: 100%; max-width: 200px; }
-  .duration-label { padding: 7px 14px; font-size: 13px; }
-}
-
-
-/* ---------- Subscription plan label + plan info card ---------- */
+/* ---------- Section label ---------- */
 .section-label {
   font-size: 15px;
   font-weight: 700;
@@ -369,58 +493,126 @@
   margin-bottom: 10px;
 }
 
-.plan-info-wrapper {
+/* ===========================================================
+   PLAN CARD  (Remaining Events + Plan Expiry  |  Mode)
+   one rounded card, two halves with a divider
+   =========================================================== */
+.plan-info-card {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  align-items: stretch;
-  margin-bottom: 22px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 26px;
+  background: linear-gradient(160deg, #f1faf9 0%, #e0f2f1 100%);
+  border: 1px solid var(--ev-teal-line);
+  border-radius: 18px;
+  box-shadow: 0 6px 18px rgba(0, 105, 92, .10);
+  overflow: hidden;
 }
 
-.remaining-event-card {
-  background: linear-gradient(160deg, #e8f6f4 0%, #d3eeea 100%);
-  border: 1px solid var(--ev-teal-line);
-  border-left: 4px solid var(--ev-teal);
-  border-radius: 14px;
-  padding: 16px 20px;
+.plan-half {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 28px 22px;
+  text-align: center;
 }
 
-.remaining-event-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ev-teal-dark);
-  text-transform: uppercase;
-  letter-spacing: .5px;
+.plan-half + .plan-half { border-left: 1px solid var(--ev-teal-line); }
+
+.plan-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-.remaining-event-count {
-  font-size: 34px;
-  font-weight: 800;
-  line-height: 1.1;
-  color: var(--ev-teal);
-  margin-bottom: 8px;
-}
-
-.plan-expiry-date {
-  font-size: 18px;
+.plan-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ev-ink);
 }
+.plan-card-title svg { color: var(--ev-teal); flex-shrink: 0; }
+.plan-card-title-alt { color: var(--ev-teal-dark); font-size: 15px; }
 
-.mode-wrapper { justify-content: center; }
+.plan-card-count {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ev-teal);
+}
 
+.plan-card-date {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ev-ink);
+  word-break: break-word;
+}
+.plan-card-date.no-plan { color: #e63946; }
+
+/* Mode (right half) */
+.mode-field {
+  width: 100%;
+  max-width: 340px;
+  align-items: stretch;
+}
+.mode-field label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+}
+.mode-field label svg { color: var(--ev-teal); flex-shrink: 0; }
+.mode-field select { background-color: #ffffff; }
+
+/* ---------- Tablet ---------- */
+@media (max-width: 992px) {
+  .plan-half { padding: 24px 16px; }
+  .plan-card-count { font-size: 40px; }
+}
+
+/* ---------- Mobile ---------- */
 @media (max-width: 768px) {
-  .plan-info-wrapper { grid-template-columns: 1fr; gap: 16px; }
+  .add-event-container { padding: 0 18px 24px; margin: 10px; border-radius: 18px; }
+  .form-main-title { margin: 0 -18px 22px; font-size: 22px; padding: 22px 16px; }
+  .form-fields-grid { grid-template-columns: 1fr; row-gap: 16px; }
+  .form-group.full-width { grid-column: span 1; }
+
+  .plan-info-card { grid-template-columns: 1fr; }
+  .plan-half + .plan-half { border-left: none; border-top: 1px solid var(--ev-teal-line); }
+  .plan-half { padding: 20px 16px; gap: 16px; }
+  .plan-card-count { font-size: 38px; }
+  .mode-field { max-width: 100%; }
+
+  .payment-methods-row { flex-direction: column; align-items: center; gap: 12px; }
+  .pay-method-btn { width: 100%; max-width: 200px; }
+  .duration-label { padding: 7px 14px; font-size: 13px; }
+  .reg-limits-grid { padding: 14px; }
+  .domains-section { padding: 16px 14px; }
+  .domain-row { grid-template-columns: 1fr; padding: 44px 14px 14px; }
+  .payment-details-section { padding: 18px 14px; }
+  .btn-submit-event { padding: 13px 34px; width: 100%; max-width: 320px; }
+}
+
+@media (max-width: 480px) {
+  .add-event-container { margin: 8px 6px; padding: 0 14px 20px; }
+  .form-main-title { margin: 0 -14px 20px; font-size: 20px; }
+  .instructions-section { padding: 12px 14px; }
+  .form-group input[type="file"]::file-selector-button { padding: 7px 12px; margin-right: 8px; }
+  .form-group input[type="file"]::-webkit-file-upload-button { padding: 7px 12px; margin-right: 8px; }
 }
 
 
 /* ===========================================================
    EVENT DETAILS TABLE
    white rounded card, space left + right, centered headings and
-   values, grid lines, sideways scroll for the 17 columns
+   values, grid lines, sideways scroll for the 19 columns
    =========================================================== */
 .events-table {
   width: auto;
@@ -464,10 +656,10 @@
 .events-table .table-responsive::-webkit-scrollbar-track { background: #e0f2f1; border-radius: 20px; }
 .events-table .table-responsive::-webkit-scrollbar-thumb { background: #009688; border-radius: 20px; }
 
-/* total width = sum of the column widths set in AddEvent.jsx */
+/* total width = sum of the column widths set in AddEvent.jsx (3260px) */
 .events-table table.data-table {
-  width: 2890px !important;
-  min-width: 2890px !important;
+  width: 3260px !important;
+  min-width: 3260px !important;
   max-width: none !important;
   table-layout: fixed !important;
   border-collapse: collapse;
@@ -485,7 +677,7 @@
   padding: 14px 12px;
 }
 
-/* headings: bold, can wrap onto 2-3 lines (Adv. / Start / Date) */
+/* headings: bold, can wrap onto 2-3 lines */
 .events-table table.data-table th {
   white-space: normal !important;
   line-height: 1.35;
@@ -532,8 +724,6 @@
 /* ==========================================================================
    Event Details Horizontal Scrollbar Layout Fixes
    ========================================================================== */
-
-/* 1. The wrapper element container that holds your DataTable component */
 .table-scroll-container {
   width: 100%;
   overflow-x: auto !important;
@@ -544,29 +734,24 @@
   margin-top: 20px;
   position: relative;
   border: 1px solid #eef2f5;
-  
-  /* Smooth scrolling tracking on mobile devices */
-  -webkit-overflow-scrolling: touch; 
+  -webkit-overflow-scrolling: touch;
 }
 
-/* 2. Forces the hidden table DOM elements inside to expand out horizontally */
 .table-scroll-container table {
-  min-width: 2200px !important; /* Forces all 15+ headers to spread out without squishing */
+  min-width: 2200px !important;
   width: 100% !important;
-  table-layout: auto !important; 
+  table-layout: auto !important;
   border-collapse: collapse;
 }
 
-/* 3. Safe sizing layout widths for each column field header and row cell */
 .table-scroll-container th,
 .table-scroll-container td {
-  white-space: nowrap !important; /* Stops the dates and text fields from breaking into 2 rows */
+  white-space: nowrap !important;
   padding: 14px 18px !important;
   text-align: left;
   font-size: 14px;
 }
 
-/* 4. Keeps the pagination row aligned with your main responsive viewport card layout */
 .table-scroll-container + div {
   margin-top: 15px;
   width: 100%;
@@ -633,7 +818,7 @@
   white-space: nowrap;
 }
 
-/* ---------- floating feedback icon ---------- */
+/* ---------- floating feedback icon (position unchanged from the original) ---------- */
 .ae-fab {
   position: fixed;
   right: 22px;
