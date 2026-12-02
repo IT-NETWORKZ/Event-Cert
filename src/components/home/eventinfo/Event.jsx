@@ -1,16 +1,19 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import "./Event.css";
 import {
   ArrowLeft,
+  ArrowUp,
   Building2,
   Calendar,
   CalendarCheck,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Clock,
+  Copy,
   Globe,
   IndianRupee,
   Images,
@@ -22,6 +25,7 @@ import {
   Plus,
   Sparkles,
   Ticket,
+  Upload,
   UserPlus,
   Users,
   X,
@@ -123,6 +127,32 @@ const defaultEvent = {
 
 // base url of the backend (guest photos come as relative paths)
 const API_BASE = "https://localhost:7151";
+
+// payment details shown on the page
+const UPI_ID = "itnetworkz@okaxis";
+
+// incharge list (domain + name + number) comes from this API: GET /api/event-incharge?eventId=
+const INCHARGE_API = `${API_BASE}/api/event-incharge`;
+
+// DUMMY incharges (shown for now). Set to false to fetch them from the API.
+const USE_DUMMY_INCHARGES = true;
+const dummyIncharges = [
+  { id: 1, domain: "Web Development", name: "Mr. Rohit Sharma", mobile: "98765 43210" },
+  { id: 2, domain: "Networking & Security", name: "Ms. Pooja Deshmukh", mobile: "98234 56789" },
+  { id: 3, domain: "Cloud & DevOps", name: "Mr. Nikhil Patil", mobile: "97654 32108" },
+  { id: 4, domain: "Data Science & AI", name: "Dr. Sneha Joshi", mobile: "99221 33445" },
+];
+
+// accepts the incharge object of the API in any common naming
+const normalizeIncharges = (list) =>
+  (Array.isArray(list) ? list : [])
+    .map((x, i) => ({
+      id: x.id ?? x.inchargeId ?? x.domainId ?? i + 1,
+      domain: x.domain || x.domainName || x.department || "",
+      name: x.name || x.inchargeName || x.incharge || "",
+      mobile: x.mobile || x.number || x.contactNo || x.phone || x.mobileNo || "",
+    }))
+    .filter((x) => x.domain);
 
 // DUMMY guests (shown for now). Set to false to use the guests sent by the API.
 const USE_DUMMY_GUESTS = true;
@@ -231,6 +261,139 @@ const Field = ({ cls = "", label, error, hint, children }) => (
   </div>
 );
 
+// numbered heading used inside the registration form
+const Step = ({ no, title, note }) => (
+  <div className="evp-step">
+    <span className="evp-step-no">{no}</span>
+    <div>
+      <h4>{title}</h4>
+      {note && <small>{note}</small>}
+    </div>
+  </div>
+);
+
+/* ==========================================================================
+   PARTY POPPER  -  confetti burst from both bottom corners
+   plays on every page load and again after a successful registration
+   ========================================================================== */
+const PARTY_COLORS = ["#009688", "#26a69a", "#00796b", "#5fb8ad", "#ffc107", "#ff7043", "#ec407a", "#ffffff"];
+
+const PartyPopper = ({ burstKey }) => {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    if (!burstKey) return undefined;
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return undefined;
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+
+    const resize = () => {
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    const parts = [];
+    const shoot = (x, y, angle, count) => {
+      for (let i = 0; i < count; i += 1) {
+        const a = angle + (Math.random() - 0.5) * 0.95;
+        const speed = 9 + Math.random() * 12;
+        parts.push({
+          x,
+          y,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          w: 6 + Math.random() * 6,
+          h: 4 + Math.random() * 5,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.4,
+          flip: Math.random() * Math.PI * 2,
+          color: PARTY_COLORS[Math.floor(Math.random() * PARTY_COLORS.length)],
+          round: Math.random() < 0.25,
+          life: 0,
+        });
+      }
+    };
+
+    const fire = (count) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      shoot(0, h, -Math.PI / 3, count);
+      shoot(w, h, (-2 * Math.PI) / 3, count);
+    };
+
+    fire(70);
+    const timers = [setTimeout(() => fire(50), 350), setTimeout(() => fire(35), 750)];
+
+    let raf;
+    let last = performance.now();
+    const startedAt = last;
+    const tick = (now) => {
+      const dt = Math.min((now - last) / 16.67, 2);
+      last = now;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, window.innerWidth, h);
+
+      for (let i = parts.length - 1; i >= 0; i -= 1) {
+        const p = parts[i];
+        p.vy += 0.32 * dt;
+        p.vx *= 0.99;
+        p.vy *= 0.995;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        p.flip += 0.18 * dt;
+        p.life += dt;
+
+        if (p.life > 200 || p.y > h + 40) {
+          parts.splice(i, 1);
+        } else {
+          ctx.save();
+          ctx.globalAlpha = p.life > 140 ? Math.max(0, 1 - (p.life - 140) / 60) : 1;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.scale(1, Math.cos(p.flip));
+          ctx.fillStyle = p.color;
+          if (p.round) {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.h / 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          }
+          ctx.restore();
+        }
+      }
+
+      if (parts.length || now - startedAt < 1200) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, window.innerWidth, h);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      window.removeEventListener("resize", resize);
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    };
+  }, [burstKey]);
+
+  return (
+    <>
+      <canvas ref={canvasRef} className="evp-party" aria-hidden="true" />
+      <span key={`l${burstKey}`} className="evp-popper left" aria-hidden="true">🎉</span>
+      <span key={`r${burstKey}`} className="evp-popper right" aria-hidden="true">🎉</span>
+    </>
+  );
+};
+
 /* ==========================================================================
    COMPONENT
    ========================================================================== */
@@ -274,6 +437,71 @@ const Event = () => {
 
   const [participants, setParticipants] = useState(initialParticipants);
 
+  // payment proof: UPI / UTR number + transaction receipt
+  const [utrNumber, setUtrNumber] = useState("");
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [payErrors, setPayErrors] = useState({});
+  const [upiCopied, setUpiCopied] = useState(false);
+
+  // incharge dropdown (domain -> name + number, fetched from the API)
+  const [incharges, setIncharges] = useState([]);
+  const [inchargeId, setInchargeId] = useState("");
+  const [inchargeLoading, setInchargeLoading] = useState(false);
+  const [inchargeError, setInchargeError] = useState("");
+  const selectedIncharge = incharges.find((x) => String(x.id) === String(inchargeId));
+
+  // party popper: plays on every page load (starts at 1) and after each successful registration
+  const [partyKey, setPartyKey] = useState(1);
+
+  // scroll animations: reveal blocks when they come into view, progress bar, back-to-top button
+  const pageRef = useRef(null);
+  const progressRef = useRef(null);
+  const [showTop, setShowTop] = useState(false);
+
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    const els = root.querySelectorAll(".evp-reveal:not(.evp-in)");
+    const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !("IntersectionObserver" in window)) {
+      els.forEach((el) => el.classList.add("evp-in"));
+      return undefined;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            en.target.classList.add("evp-in");
+            io.unobserve(en.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" }
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [event.id]);
+
+  useEffect(() => {
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - doc.clientHeight;
+      const p = max > 0 ? Math.min(1, Math.max(0, doc.scrollTop / max)) : 0;
+      if (progressRef.current) progressRef.current.style.transform = `scaleX(${p})`;
+      setShowTop(doc.scrollTop > 400);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  // total fee shown above the Book Now button
+  const totalFee = event.entry * members.length;
+
   // banner picture(s) of the event + every picture uploaded for it (placeholder banners are dropped)
   const images = useMemo(() => {
     if (!uploaded.length) return event.images;
@@ -292,6 +520,43 @@ const Event = () => {
     getAttendanceQr(eventKey, { title: event.title, start: event.startDate, end: event.endDate }).then((png) => { if (!cancelled) setAttQr(png); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventKey]);
+
+  // incharges of this event
+  useEffect(() => {
+    let cancelled = false;
+    let timer;
+    setInchargeId("");
+    setInchargeError("");
+    setInchargeLoading(true);
+
+    if (USE_DUMMY_INCHARGES) {
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        setIncharges(dummyIncharges);
+        setInchargeLoading(false);
+      }, 600);
+    } else {
+      fetch(`${INCHARGE_API}?eventId=${eventKey}`)
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed");
+          return r.json();
+        })
+        .then((data) => {
+          if (cancelled) return;
+          setIncharges(normalizeIncharges(Array.isArray(data) ? data : data?.data || data?.incharges));
+        })
+        .catch(() => {
+          if (!cancelled) setInchargeError("Could not load the incharge list. Please try again later.");
+        })
+        .finally(() => {
+          if (!cancelled) setInchargeLoading(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [eventKey]);
 
   // keep the slider on a picture that exists
@@ -444,6 +709,46 @@ const Event = () => {
     if (type === "Individual") setMembers((p) => p.slice(0, 1));
   };
 
+  /* ---------------- payment proof ---------------- */
+  const onUtrChange = (e) => {
+    setUtrNumber(e.target.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 22));
+    setPayErrors((p) => ({ ...p, utr: "" }));
+  };
+
+  const clearReceipt = () => {
+    const input = document.getElementById("evp-receipt");
+    if (input) input.value = "";
+    setReceiptFile(null);
+  };
+
+  const onReceiptChange = (e) => {
+    const file = e.target.files[0] || null;
+    if (file) {
+      const okType = /^(image\/(jpeg|png)|application\/pdf)$/.test(file.type);
+      if (!okType || file.size > 2 * 1024 * 1024) {
+        e.target.value = "";
+        setReceiptFile(null);
+        setPayErrors((p) => ({
+          ...p,
+          receipt: !okType ? "Only JPG, PNG or PDF files are allowed." : "File size must be 2 MB or less.",
+        }));
+        return;
+      }
+    }
+    setReceiptFile(file);
+    setPayErrors((p) => ({ ...p, receipt: "" }));
+  };
+
+  const copyUpi = async () => {
+    try {
+      await navigator.clipboard.writeText(UPI_ID);
+      setUpiCopied(true);
+      setTimeout(() => setUpiCopied(false), 1800);
+    } catch (err) {
+      /* clipboard not available - ignore */
+    }
+  };
+
   /* ---------------- Book Now ---------------- */
   const handleBook = async (e) => {
     e.preventDefault();
@@ -467,10 +772,25 @@ const Event = () => {
       }
     }
 
+    // payment proof: UTR is optional, but when typed it must look valid
+    if (utrNumber && utrNumber.length < 6) {
+      setPayErrors({ utr: "Enter a valid UPI / UTR number (6 to 22 letters or digits)." });
+      setMsg({ type: "error", text: "Please correct the UPI / UTR number in Payment Details." });
+      document.getElementById("evp-payment")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
     // 2) POST https://localhost:7151/api/event-registration
     setSubmitting(true);
     try {
-      const apiResult = await submitEventRegistration(values);
+      // incharge is sent along with the registration (not part of the Joi validation)
+      const apiResult = await submitEventRegistration({
+        ...values,
+        inchargeId: selectedIncharge ? selectedIncharge.id : null,
+        inchargeDomain: selectedIncharge ? selectedIncharge.domain : "",
+        utrNumber: utrNumber.trim(),
+        receiptFile,
+      });
 
       // API answered 200 but reported a failure
       if (apiResult && apiResult.success === false) {
@@ -501,10 +821,16 @@ const Event = () => {
           (total ? ` Total fee: ₹ ${total.toFixed(2)}` : " This event is free."),
       });
 
+      setPartyKey((k) => k + 1);
+
       setMembers([emptyMember(nextId)]);
       setNextId((n) => n + 1);
       setGroupName("");
       setTeamLead("");
+      setInchargeId("");
+      setUtrNumber("");
+      clearReceipt();
+      setPayErrors({});
       setRegType("Individual");
       setErrors({});
       window.scrollTo({ top: document.getElementById("evp-register")?.offsetTop - 20 || 0, behavior: "smooth" });
@@ -572,15 +898,15 @@ const Event = () => {
     document.getElementById("evp-register")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
-    <div className="evp-page">
+    <div className="evp-page" ref={pageRef}>
       <div className="evp-container">
         <button type="button" className="evp-back" onClick={() => navigate(-1)}>
-          <ArrowLeft size={16} /> Back
+          <ArrowLeft size={15} /> Back
         </button>
 
         {/* ===== PAGE HEADING ===== */}
         <div className="evp-heading">
-          <span className="evp-eyebrow"><Sparkles size={14} /> You&apos;re Invited</span>
+          <span className="evp-eyebrow"><Sparkles size={13} /> You&apos;re Invited</span>
           <h2>Event Registration</h2>
           <p>Register yourself or your team for this event</p>
           <div className="evp-line" />
@@ -597,7 +923,7 @@ const Event = () => {
             />
           ) : (
             <div className="evp-banner-empty">
-              <Images size={34} />
+              <Images size={30} />
               <strong>Image Yet to be Upload</strong>
               <span>Banner size 1128 x 251 px (JPG, JPEG or PNG)</span>
             </div>
@@ -605,10 +931,10 @@ const Event = () => {
         </div>
 
         {/* ===== EVENT HERO ===== */}
-        <div className="evp-hero">
+        <div className="evp-hero evp-reveal">
           <div className="evp-info">
             <div className="evp-badge">
-              <CalendarCheck size={15} /> Event Details
+              <CalendarCheck size={14} /> Event Details
             </div>
 
             {attQr && (
@@ -632,14 +958,14 @@ const Event = () => {
             </div>
 
             <div className="evp-chips">
-              <span className="evp-chip"><Globe size={14} /> {event.mode}</span>
-              <span className="evp-chip evp-chip-fee"><IndianRupee size={14} /> {event.entry ? event.entry.toFixed(2) : "Free"}</span>
-              <span className="evp-chip evp-chip-time"><Clock size={14} /> {fmtTime(event.time)}</span>
+              <span className="evp-chip"><Globe size={13} /> {event.mode}</span>
+              <span className="evp-chip evp-chip-fee"><IndianRupee size={13} /> {event.entry ? event.entry.toFixed(2) : "Free"}</span>
+              <span className="evp-chip evp-chip-time"><Clock size={13} /> {fmtTime(event.time)}</span>
             </div>
 
             <div className="evp-meta-grid">
               <div className="evp-meta">
-                <span className="evp-meta-icon"><Calendar size={18} /></span>
+                <span className="evp-meta-icon"><Calendar size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Event Date</span>
                   <span className="evp-meta-value">
@@ -648,49 +974,49 @@ const Event = () => {
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><Clock size={18} /></span>
+                <span className="evp-meta-icon"><Clock size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Time</span>
                   <span className="evp-meta-value">{fmtTime(event.time)}</span>
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><MapPin size={18} /></span>
+                <span className="evp-meta-icon"><MapPin size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Venue</span>
                   <span className="evp-meta-value">{event.venue}</span>
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><Globe size={18} /></span>
+                <span className="evp-meta-icon"><Globe size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Mode</span>
                   <span className="evp-meta-value">{event.mode}</span>
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><IndianRupee size={18} /></span>
+                <span className="evp-meta-icon"><IndianRupee size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Entry Fee</span>
                   <span className="evp-meta-value">{event.entry ? `₹ ${event.entry.toFixed(2)}` : "Free"}</span>
                 </div>
               </div>
               <div className="evp-meta">
-                <span className="evp-meta-icon"><Users size={18} /></span>
+                <span className="evp-meta-icon"><Users size={16} /></span>
                 <div>
                   <span className="evp-meta-label">Chief Guest / Speakers / Judges</span>
                   <button type="button" className="evp-guest-btn" onClick={openGuests}>
-                    <span className="evp-guest-btn-ic"><Users size={15} /></span>
+                    <span className="evp-guest-btn-ic"><Users size={13} /></span>
                     <span>View Guest</span>
                     {guestCount > 0 && <b>{guestCount}</b>}
-                    <ChevronRight size={16} className="evp-guest-btn-go" />
+                    <ChevronRight size={14} className="evp-guest-btn-go" />
                   </button>
                 </div>
               </div>
             </div>
 
             <button type="button" className="evp-cta" onClick={goRegister}>
-              <Ticket size={18} /> Register Now <ChevronRight size={18} />
+              <Ticket size={16} /> Register Now <ChevronRight size={16} />
             </button>
           </div>
 
@@ -699,25 +1025,42 @@ const Event = () => {
             <div className="evp-gallery">
               {imageCount > 1 && (
                 <button type="button" className="evp-arrow evp-prev" onClick={() => changeImage(-1)} aria-label="Previous image">
-                  <ChevronLeft size={20} />
+                  <ChevronLeft size={18} />
                 </button>
               )}
 
               <div className="evp-image-box" onClick={() => setGalleryOpen(true)} title="Click to view image">
-                <img src={images[imgIdx]} alt={event.title} />
+                <img className="evp-image-bg" src={images[imgIdx]} alt="" aria-hidden="true" />
+                <img className="evp-image-main" src={images[imgIdx]} alt={event.title} />
               </div>
 
               {imageCount > 1 && (
                 <button type="button" className="evp-arrow evp-next" onClick={() => changeImage(1)} aria-label="Next image">
-                  <ChevronRight size={20} />
+                  <ChevronRight size={18} />
                 </button>
               )}
 
               <div className="evp-counter">{imgIdx + 1} / {imageCount}</div>
             </div>
 
+            {imageCount > 1 && (
+              <div className="evp-thumbs">
+                {images.map((src, i) => (
+                  <button
+                    type="button"
+                    key={`thumb-${i}`}
+                    className={i === imgIdx ? "on" : ""}
+                    onClick={() => setImgIdx(i)}
+                    aria-label={`Show image ${i + 1}`}
+                  >
+                    <img src={src} alt="" />
+                  </button>
+                ))}
+              </div>
+            )}
+
             <button type="button" className="evp-view-images" onClick={() => setGalleryOpen(true)}>
-              <Images size={18} />
+              <Images size={16} />
               <span>View Event Images</span>
               <b>{imageCount}</b>
             </button>
@@ -725,15 +1068,15 @@ const Event = () => {
         </div>
 
         {/* ===== EVENT DESCRIPTION ===== */}
-        <div className="evp-desc-card evp-desc-top">
+        <div className="evp-desc-card evp-desc-top evp-reveal">
           <h4 className="evp-org">
-            <Building2 size={22} /> {event.org}
+            <Building2 size={20} /> {event.org}
           </h4>
 
           <div className="evp-two-cards">
-            <div className="evp-detail">
+            <div className="evp-detail evp-reveal evp-from-left" style={{ "--rd": "0.1s" }}>
               <div className="evp-detail-head">
-                <span className="evp-detail-icon"><Info size={19} /></span>
+                <span className="evp-detail-icon"><Info size={17} /></span>
                 <div>
                   <h3>About</h3>
                   <span>Event Overview</span>
@@ -742,9 +1085,9 @@ const Event = () => {
               <div className="evp-detail-body">{event.about}</div>
             </div>
 
-            <div className="evp-detail">
+            <div className="evp-detail evp-reveal evp-from-right" style={{ "--rd": "0.22s" }}>
               <div className="evp-detail-head">
-                <span className="evp-detail-icon alt"><ClipboardList size={19} /></span>
+                <span className="evp-detail-icon alt"><ClipboardList size={17} /></span>
                 <div>
                   <h3>Instructions</h3>
                   <span>Important Information</span>
@@ -761,22 +1104,22 @@ const Event = () => {
           </div>
         </div>
 
-        {/* ===== REGISTRATION CARD ===== */}
-        <div className="evp-reg-card" id="evp-register">
+        {/* ===== REGISTRATION CARD (event form) ===== */}
+        <div className="evp-reg-card evp-reveal" id="evp-register">
           <div className="evp-reg-header">
-            <span className="evp-reg-icon"><UserPlus size={22} /></span>
-            <div>
+            <span className="evp-reg-icon"><UserPlus size={20} /></span>
+            <div className="evp-reg-head-text">
               <h3>Registration Details</h3>
-              <span>Enter participant information below</span>
             </div>
+         
           </div>
 
           <form className="evp-reg-body" onSubmit={handleBook} noValidate>
             {msg.text && <div className={`evp-msg ${msg.type}`}>{msg.text}</div>}
-
+                  
             {/* registration type */}
+            <Step no="1" title="Registration type" note="Choose how you want to register" />
             <div className="evp-type-wrap">
-              <label className="evp-field-heading">Registration Type *</label>
               <div className="evp-type">
                 <label className={`evp-check ${regType === "Group" ? "on" : ""}`}>
                   <input type="checkbox" checked={regType === "Group"} onChange={() => chooseType("Group")} />
@@ -818,6 +1161,11 @@ const Event = () => {
             )}
 
             {/* participant forms */}
+            <Step
+              no="2"
+              title={regType === "Group" ? "Participant details" : "Your details"}
+              note={regType === "Group" ? "Add every team member using the + button" : "Fill in your personal and academic details"}
+            />
             {members.map((m, idx) => {
               const err = (f) => errors[`participants.${idx}.${f}`];
               const onChange = (e) => onMemberChange(m.id, idx, e);
@@ -924,25 +1272,66 @@ const Event = () => {
               );
             })}
 
+            {/* booking summary */}
+            <Step no="3" title="Review and book" note="Check the fee and confirm your booking" />
+            <div className="evp-incharge">
+              <div className="evp-incharge-head">
+                <span className="evp-incharge-ic"><Phone size={15} /></span>
+                <div>
+                  <h5>Event incharge</h5>
+                  <small>Select a domain to see who to contact</small>
+                </div>
+              </div>
+              <div className="evp-incharge-row">
+                <Field label="Select Domain" error={inchargeError}>
+                  <select
+                    value={inchargeId}
+                    onChange={(e) => setInchargeId(e.target.value)}
+                    disabled={inchargeLoading || incharges.length === 0}
+                  >
+                    <option value="">
+                      {inchargeLoading ? "Loading domains..." : incharges.length ? "Select Domain" : "No domains available"}
+                    </option>
+                    {incharges.map((x) => (
+                      <option key={x.id} value={x.id}>{x.domain}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Incharge Name">
+                  <input value={selectedIncharge?.name || ""} readOnly placeholder="Auto" />
+                </Field>
+                <Field label="Incharge Number">
+                  <input value={selectedIncharge?.mobile || ""} readOnly placeholder="Auto" />
+                </Field>
+              </div>
+            </div>
+
+            <div className="evp-total">
+              <div>
+                <span>Participants</span>
+                <b>{members.length}</b>
+              </div>
+              <div>
+                <span>Fee per person</span>
+                <b>{event.entry ? `₹ ${event.entry.toFixed(2)}` : "Free"}</b>
+              </div>
+              <div className="evp-total-sum">
+                <span>Total payable</span>
+                <b>{totalFee ? `₹ ${totalFee.toFixed(2)}` : "Free"}</b>
+              </div>
+            </div>
+
             {/* buttons */}
             <div className="evp-actions">
-              <button type="submit" className="evp-book-btn" disabled={submitting}>
-                {submitting ? (
-                  <>
-                    <Loader2 size={18} className="evp-spin" /> Submitting...
-                  </>
-                ) : (
-                  "Book Now"
-                )}
-              </button>
+             
 
               {regType === "Group" && (
                 <div className="evp-member-actions">
                   <button type="button" className="evp-add-btn" title="Add participant" onClick={addMember}>
-                    <Plus size={18} />
+                    <Plus size={16} />
                   </button>
                   <button type="button" className="evp-remove-btn" title="Remove participant" onClick={removeMember} disabled={members.length === 1}>
-                    <X size={20} />
+                    <X size={18} />
                   </button>
                 </div>
               )}
@@ -951,7 +1340,7 @@ const Event = () => {
         </div>
 
         {/* ===== PAYMENT + PARTICIPANTS ===== */}
-        <div className="evp-desc-card">
+        <div className="evp-desc-card evp-reveal" id="evp-payment">
           {/* ===== PAYMENT ===== */}
           <h3 className="evp-payment-title">Payment Details</h3>
 
@@ -959,57 +1348,110 @@ const Event = () => {
             <p className="evp-empty">This event is free. No payment is required.</p>
           ) : (
             <>
-              {/* UPI */}
-              <div className="evp-pay-box">
-                <div className="evp-pay-img">
+              {/* ROW 1: payment mode + phone | QR code | UPI ID */}
+              <div className="evp-pay-row evp-pay-row3">
+                <div className="evp-pay-tile evp-reveal evp-zoom" style={{ "--rd": "0.05s" }}>
+                  <span className="evp-pay-tile-label">Payment Mode</span>
                   <span className="evp-pay-brand">G Pay</span>
-                  <small>Payment Mode</small>
-                </div>
-                <div className="evp-pay-card">
-                  <h4>UPI Payment Details</h4>
-                  <div className="evp-two">
-                    <div className="evp-info-box">
-                      <span>UPI ID</span>
-                      <strong>itnetworkz@okaxis</strong>
-                    </div>
-                    <div className="evp-info-box">
-                      <span>Mobile No.</span>
-                      <strong>98765 43210</strong>
-                    </div>
+                  <div className="evp-pay-sub">
+                    <span>Phone Number</span>
+                    <strong><Phone size={14} /> 98765 43210</strong>
                   </div>
+                </div>
+
+                <div className="evp-pay-tile evp-pay-tile-qr evp-reveal evp-zoom" style={{ "--rd": "0.17s" }}>
+                  <span className="evp-pay-tile-label">QR Code</span>
+                  <img src={qrSrc} alt="Scan this QR code for Payment" title="Scan this QR code for Payment" />
+                  <small>Scan to pay</small>
+                </div>
+
+                <div className="evp-pay-tile evp-reveal evp-zoom" style={{ "--rd": "0.29s" }}>
+                  <span className="evp-pay-tile-label">UPI ID</span>
+                  <div className="evp-upi">
+                    <strong>{UPI_ID}</strong>
+                    <button type="button" className={`evp-copy${upiCopied ? " done" : ""}`} onClick={copyUpi} title="Copy UPI ID" aria-label="Copy UPI ID">
+                      {upiCopied ? <Check size={15} /> : <Copy size={15} />}
+                    </button>
+                  </div>
+                  <small>{upiCopied ? "UPI ID copied" : "Copy the UPI ID and pay from any UPI app"}</small>
                 </div>
               </div>
 
-              {/* QR + bank */}
-              <div className="evp-pay-box">
-                <div className="evp-pay-img qr">
-                  <img src={qrSrc} alt="Scan this QR code for Payment" title="Scan this QR code for Payment" />
-                </div>
-                <div className="evp-pay-card">
-                  <h4>Bank Details</h4>
+              {/* ROW 2: bank details | UTR number + receipt */}
+              <div className="evp-pay-row evp-pay-row2">
+                <div className="evp-pay-tile evp-bank evp-reveal evp-from-left">
+                  <span className="evp-pay-tile-label">Bank Details</span>
                   <div className="evp-two">
                     <div className="evp-info-box"><span>Account Holder</span><strong>ITNetworkZ Infosystems Pvt Ltd</strong></div>
+                    <div className="evp-info-box"><span>Account No.</span><strong>1234 5678 9012</strong></div>
                     <div className="evp-info-box"><span>Bank Name</span><strong>State Bank of India</strong></div>
-                    <div className="evp-info-box"><span>Address</span><strong>Laxmi Nagar, Nagpur</strong></div>
+                    <div className="evp-info-box"><span>Branch</span><strong>Laxmi Nagar, Nagpur</strong></div>
                     <div className="evp-info-box"><span>IFSC Code</span><strong>SBIN0001234</strong></div>
+                    <div className="evp-info-box"><span>Address</span><strong>Plot 5, RPTS Rd, Laxmi Nagar, Nagpur - 440022</strong></div>
+                  </div>
+                </div>
+
+                <div className="evp-pay-tile evp-pay-confirm evp-reveal evp-from-right" style={{ "--rd": "0.14s" }}>
+                  <span className="evp-pay-tile-label">Payment Confirmation</span>
+
+                  <Field label="Add UPI / UTR Number" error={payErrors.utr} hint="Reference number shown after you pay">
+                    <input
+                      value={utrNumber}
+                      onChange={onUtrChange}
+                      maxLength={22}
+                      placeholder="Ex: 412345678901"
+                      autoComplete="off"
+                    />
+                  </Field>
+
+                  <div className={`evp-field${payErrors.receipt ? " evp-invalid" : ""}`}>
+                    <label htmlFor="evp-receipt">Upload Transaction Receipt</label>
+                    <label htmlFor="evp-receipt" className={`evp-upload${receiptFile ? " has-file" : ""}`}>
+                      <span className="evp-upload-ic"><Upload size={16} /></span>
+                      <span className="evp-upload-text">
+                        <strong>{receiptFile ? receiptFile.name : "Choose receipt file"}</strong>
+                        <small>{receiptFile ? `${(receiptFile.size / 1024).toFixed(0)} KB` : "JPG, PNG or PDF - max 2 MB"}</small>
+                      </span>
+                      <input id="evp-receipt" type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={onReceiptChange} />
+                    </label>
+                    {receiptFile && (
+                      <button type="button" className="evp-upload-remove" onClick={clearReceipt}>
+                        <X size={13} /> Remove file
+                      </button>
+                    )}
+                    {payErrors.receipt && <small className="evp-err" role="alert">{payErrors.receipt}</small>}
                   </div>
                 </div>
               </div>
+          <div style={{ textAlign: "center" }}>
+    <button type="submit" className="evp-book-btn" disabled={submitting}>
+        {submitting ? (
+            <>
+                <Loader2 size={16} className="evp-spin" /> Submitting...
+            </>
+        ) : (
+            <>
+                <Ticket size={16} /> Book Now
+            </>
+        )}
+    </button>
+</div>
             </>
           )}
 
           {/* ===== PARTICIPANTS TABLE ===== */}
-          <div className="evp-section-title evp-after">
-            <Users size={21} /> Participants
+          <div className="evp-section-title evp-after evp-reveal">
+            <Users size={19} /> Participants
             <span>Registered for this event</span>
           </div>
-          <div className="evp-table">
+          <div className="evp-table evp-reveal">
             {participants.length ? (
               <DataTable columns={columns} data={participants} centerToolbar />
             ) : (
               <p className="evp-empty">No participants have registered yet.</p>
             )}
           </div>
+          
         </div>
       </div>
 
@@ -1030,7 +1472,24 @@ const Event = () => {
               <ChevronRight size={20} />
             </button>
           )}
-          {imageCount > 1 && <div className="evp-modal-counter">{imgIdx + 1} / {imageCount}</div>}
+          {imageCount > 1 && (
+            <>
+              <div className="evp-modal-counter">{imgIdx + 1} / {imageCount}</div>
+              <div className="evp-modal-thumbs" onClick={(e) => e.stopPropagation()}>
+                {images.map((src, i) => (
+                  <button
+                    type="button"
+                    key={`mthumb-${i}`}
+                    className={i === imgIdx ? "on" : ""}
+                    onClick={() => setImgIdx(i)}
+                    aria-label={`Show image ${i + 1}`}
+                  >
+                    <img src={src} alt="" />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1043,14 +1502,14 @@ const Event = () => {
           >
             <div className="evp-guest-top">
               <div className="evp-guest-top-title">
-                <span className="evp-guest-top-icon"><Users size={22} /></span>
+                <span className="evp-guest-top-icon"><Users size={20} /></span>
                 <div>
                   <h3>Chief Guest / Speakers / Judges</h3>
                   <span>{event.title}</span>
                 </div>
               </div>
               <button type="button" className="evp-guest-x" onClick={() => setGuestOpen(false)} aria-label="Close guests">
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
@@ -1101,7 +1560,7 @@ const Event = () => {
                         <h4 className="evp-guest-name">{g.name}</h4>
                         {g.designation && <p className="evp-guest-desig">{g.designation}</p>}
                         {g.company && (
-                          <p className="evp-guest-company"><Building2 size={15} /> {g.company}</p>
+                          <p className="evp-guest-company"><Building2 size={14} /> {g.company}</p>
                         )}
                       </div>
                     );
@@ -1112,10 +1571,10 @@ const Event = () => {
               {!guestLoading && guestCount > 1 && (
                 <>
                   <button type="button" className="evp-guest-arrow prev" onClick={() => changeGuest(-1)} aria-label="Previous guest">
-                    <ChevronLeft size={26} />
+                    <ChevronLeft size={22} />
                   </button>
                   <button type="button" className="evp-guest-arrow next" onClick={() => changeGuest(1)} aria-label="Next guest">
-                    <ChevronRight size={26} />
+                    <ChevronRight size={22} />
                   </button>
                 </>
               )}
@@ -1125,7 +1584,7 @@ const Event = () => {
               <>
                 <div className="evp-guest-foot">
                   <button type="button" className="evp-guest-nav" onClick={() => changeGuest(-1)}>
-                    <ChevronLeft size={16} /> Previous
+                    <ChevronLeft size={15} /> Previous
                   </button>
                   <div className="evp-guest-mid">
                     <div className="evp-guest-dots">
@@ -1144,7 +1603,7 @@ const Event = () => {
                     </div>
                   </div>
                   <button type="button" className="evp-guest-nav" onClick={() => changeGuest(1)}>
-                    Next <ChevronRight size={16} />
+                    Next <ChevronRight size={15} />
                   </button>
                 </div>
                 <div className="evp-guest-progress"><span key={guestIdx} style={{ animationDuration: `${GUEST_DELAY}ms` }} /></div>
@@ -1176,6 +1635,29 @@ const Event = () => {
         </div>
       )}
 
+      {/* ===== SCROLL PROGRESS BAR + BACK TO TOP (on <body>) ===== */}
+      {createPortal(
+        <>
+          <div className="evp-progress" aria-hidden="true">
+            <span ref={progressRef} />
+          </div>
+          <button
+            type="button"
+            className={`evp-totop${showTop ? " show" : ""}`}
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            title="Back to top"
+            aria-label="Back to top"
+            tabIndex={showTop ? 0 : -1}
+          >
+            <ArrowUp size={20} />
+          </button>
+        </>,
+        document.body
+      )}
+
+      {/* ===== PARTY POPPER (rendered on <body> so it covers the whole screen) ===== */}
+      {createPortal(<PartyPopper burstKey={partyKey} />, document.body)}
+
       {/* ===== FLOATING FEEDBACK ICON (rendered on <body> so no parent can hide it) ===== */}
       {createPortal(
         <button
@@ -1186,7 +1668,7 @@ const Event = () => {
           aria-label="Open event feedback"
         >
           <span className="evp-fab-pulse" aria-hidden="true"></span>
-          <MessagesSquare size={26} color="#ffffff" />
+          <MessagesSquare size={24} color="#ffffff" />
           <span className="evp-fab-tip">Event Feedback</span>
         </button>,
         document.body
