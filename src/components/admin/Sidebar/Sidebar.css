@@ -1,3 +1,8 @@
+
+/* =====================================
+          GLOBAL RESET
+===================================== */
+
 * {
     margin: 0;
     padding: 0;
@@ -5,28 +10,34 @@
 }
 
 /* =====================================
-          SIDEBAR WIDTH (change here)
+          SIDEBAR WIDTH
 ===================================== */
-.custom-sidebar {
-    width: 210px !important;
-    min-width: 210px !important;
-}
-
-.custom-sidebar.ps-collapsed {
-    width: 80px !important;
-    min-width: 80px !important;
-}
 
 .custom-sidebar {
+    width: 250px !important;
+    min-width: 250px !important;
+    max-width: 250px !important;
     height: 100vh;
-    background: linear-gradient(270deg, #009688, #60b0a9) !important;
+    background: linear-gradient(180deg, #009688, #60b0a9) !important;
     border: none !important;
     box-shadow: 0 15px 40px rgba(0, 150, 136, .25);
     overflow: hidden;
     z-index: 1000;
+    transition: width .25s ease, min-width .25s ease !important;
 }
 
-/* Background Accents */
+/* Collapsed Width */
+
+.custom-sidebar.ps-collapsed {
+    width: 80px !important;
+    min-width: 80px !important;
+    max-width: 80px !important;
+}
+
+/* =====================================
+          BACKGROUND ACCENTS
+===================================== */
+
 .custom-sidebar::before {
     content: "";
     position: absolute;
@@ -51,7 +62,10 @@
     pointer-events: none;
 }
 
-/* Custom Scroll Handling inside Menu Container */
+/* =====================================
+          SIDEBAR CONTAINER
+===================================== */
+
 .custom-sidebar .ps-sidebar-container {
     background: transparent !important;
     overflow-y: auto;
@@ -65,10 +79,12 @@
 }
 
 /* =====================================
-          HEADER & LOGO AREA
+          HEADER & LOGO
 ===================================== */
+
 .sidebar-header {
-    height: 64px;
+    height: 70px;
+    min-height: 70px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -80,7 +96,7 @@
 .sidebar-logo {
     display: flex;
     align-items: center;
-    max-width: 130px;
+    max-width: 155px;
 }
 
 .sidebar-logo img {
@@ -88,19 +104,20 @@
     object-fit: contain;
 }
 
-/* Dynamic Close Icon for Mobile Overlay */
+/* Close Button */
+
 .sidebar-close-btn {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, .15);
     border: none;
     outline: none;
     color: #ffffff;
     padding: 8px;
     border-radius: 8px;
     cursor: pointer;
-    display: none; /* Hidden on desktop screens */
+    display: none;
     align-items: center;
     justify-content: center;
-    transition: background-color 0.2s ease, color 0.2s ease;
+    transition: .2s ease;
 }
 
 .sidebar-close-btn:hover {
@@ -109,34 +126,40 @@
 }
 
 /* =====================================
-          NAVIGATION & MENU LINKS
+          NAVIGATION MENU
 ===================================== */
+
 .custom-sidebar .ps-menu-root {
-    padding: 14px 0;
+    padding: 16px 0;
 }
 
 .custom-sidebar .ps-menuitem-root {
-    margin: 4px 0;
+    margin: 5px 0;
 }
 
 .custom-sidebar .ps-menu-button {
-    height: 48px !important;
+    height: 49px !important;
     margin: 0 10px;
-    padding-left: 10px !important;
-    padding-right: 10px !important;
-    border-radius: 12px;
-    color: #fff !important;
-    transition: transform 0.2s ease, background-color 0.2s ease !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    border-radius: 10px;
+    color: #ffffff !important;
     font-size: 14px;
     font-weight: 500;
+    transition: all .25s ease !important;
 }
 
+/* Main Menu Hover */
+
 .custom-sidebar .ps-menu-button:hover {
-    background: rgba(255, 255, 255, .18) !important;
+    background: rgba(255, 255, 255, .20) !important;
     transform: translateX(3px);
 }
 
-/* Icon Containers */
+/* =====================================
+          MAIN MENU ICONS
+===================================== */
+
 .custom-sidebar .ps-icon {
     width: 36px !important;
     min-width: 36px !important;
@@ -146,80 +169,237 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-right: 10px;
-    color: #fff;
-    transition: transform 0.2s ease, background-color 0.2s ease !important;
+    margin-right: 12px;
+    color: #ffffff;
+    font-size: 16px;
+    transition: all .25s ease;
 }
 
-.custom-sidebar .ps-menuitem-root:hover .ps-icon {
-    background: #fff !important;
-    color: #009688 !important;
+/* Icon Hover */
+
+.custom-sidebar .ps-menuitem-root:hover > .ps-menu-button .ps-icon {
+    background: #ffffff !important;
+    color: #008f83 !important;
     transform: scale(1.05);
 }
 
 /* =====================================
-          ACTIVE LINK STATES
+          ACTIVE MAIN MENU
 ===================================== */
+
 .custom-sidebar .active-item > .ps-menu-button {
-    background: #fff !important;
-    color: #009688 !important;
-    font-weight: 600;
-    box-shadow: 0 10px 25px rgba(0, 150, 136, .30);
-}
-
-.custom-sidebar:not(.ps-collapsed) .active-item > .ps-menu-button .ps-icon {
-    background: linear-gradient(45deg, #009688, #26A69A) !important;
-    color: #fff !important;
-}
-
-.custom-sidebar.ps-collapsed .active-item > .ps-menu-button {
-    box-shadow: none !important;
-    background: white !important;
-    display: flex;
-    justify-content: center;
+    background: #ffffff !important;
+    color: #008f83 !important;
+    font-weight: 700;
+    box-shadow: 0 6px 18px rgba(0, 70, 65, .18);
 }
 
 .custom-sidebar .active-item > .ps-menu-button .ps-icon {
-    background: linear-gradient(45deg, #009688, #26A69A) !important;
-    color: #fff !important;
-}
-
-.custom-sidebar .ps-submenu-root.ps-active > .ps-menu-button {
-    background: rgba(255, 255, 255, .18) !important;
-    color: #fff !important;
-    box-shadow: none !important;
+    background: linear-gradient(45deg, #008f83, #26a69a) !important;
+    color: #ffffff !important;
 }
 
 /* =====================================
-          SUBMENUS (DROPDOWNS)
+          ADD EVENT SUBMENU
 ===================================== */
-.custom-sidebar .ps-submenu-content {
-    background: rgba(255, 255, 255, .12) !important;
-    backdrop-filter: blur(20px);
-    border-radius: 12px;
-    margin: 4px 10px;
+
+/* Parent Menu */
+
+.custom-sidebar .ps-submenu-root > .ps-menu-button {
+    color: #ffffff !important;
+    font-weight: 600;
 }
 
-.custom-sidebar .ps-submenu-content .ps-menu-button {
-    margin: 3px 6px;
-    height: 42px !important;
-    font-size: 13px;
+/* Open Submenu */
+
+.custom-sidebar .ps-submenu-root.ps-open > .ps-menu-button,
+.custom-sidebar .ps-submenu-root.ps-active > .ps-menu-button {
+    background: rgba(0, 77, 70, .25) !important;
+    color: #ffffff !important;
+    border-radius: 10px;
 }
+
+/* Submenu Arrow */
 
 .custom-sidebar .ps-submenu-expand-icon {
-    color: #fff;
+    color: #ffffff !important;
 }
 
 /* =====================================
-          RESPONSIVE BREAKPOINTS
+          SUBMENU DROPDOWN
 ===================================== */
+
+.custom-sidebar .ps-submenu-content {
+    background: rgba(0, 83, 76, .32) !important;
+    border: 1px solid rgba(255, 255, 255, .16);
+    backdrop-filter: blur(12px);
+    border-radius: 12px;
+    margin: 5px 10px 8px 18px !important;
+    padding: 7px 5px !important;
+    overflow: hidden;
+}
+
+/* Inner Menu Spacing */
+
+.custom-sidebar .ps-submenu-content .ps-menuitem-root {
+    margin: 4px 0;
+}
+
+/* Inner Menu Button */
+
+.custom-sidebar .ps-submenu-content .ps-menu-button {
+    height: 43px !important;
+    margin: 0 !important;
+    padding: 0 9px !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
+    font-weight: 500;
+    color: rgba(255, 255, 255, .95) !important;
+}
+
+/* Inner Menu Hover */
+
+.custom-sidebar .ps-submenu-content .ps-menu-button:hover {
+    background: rgba(255, 255, 255, .18) !important;
+    transform: translateX(3px);
+}
+
+/* Inner Menu Icons */
+
+.custom-sidebar .ps-submenu-content .ps-icon {
+    width: 29px !important;
+    min-width: 29px !important;
+    height: 29px !important;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .16);
+    color: #ffffff !important;
+    font-size: 13px;
+    margin-right: 9px;
+}
+
+/* Active Inner Menu */
+
+.custom-sidebar .ps-submenu-content .active-item > .ps-menu-button {
+    background: #ffffff !important;
+    color: #008f83 !important;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .12);
+}
+
+.custom-sidebar .ps-submenu-content .active-item > .ps-menu-button .ps-icon {
+    background: #008f83 !important;
+    color: #ffffff !important;
+}
+
+/* =====================================
+          COLLAPSED SIDEBAR
+===================================== */
+
+.custom-sidebar.ps-collapsed {
+    width: 80px !important;
+    min-width: 80px !important;
+    max-width: 80px !important;
+}
+
+/* Hide Text Completely */
+
+.custom-sidebar.ps-collapsed .ps-menu-label {
+    display: none !important;
+    width: 0 !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+/* Hide Submenu Arrow */
+
+.custom-sidebar.ps-collapsed .ps-submenu-expand-icon {
+    display: none !important;
+}
+
+/* Center Main Menu Buttons */
+
+.custom-sidebar.ps-collapsed .ps-menu-button {
+    width: 56px !important;
+    height: 52px !important;
+    margin: 5px auto !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    transform: none !important;
+}
+
+/* Center Icons */
+
+.custom-sidebar.ps-collapsed .ps-icon {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-size: 17px !important;
+}
+
+/* Hide Submenu Dropdown */
+
+.custom-sidebar.ps-collapsed .ps-submenu-content {
+    display: none !important;
+}
+
+/* Active Collapsed Item */
+
+.custom-sidebar.ps-collapsed .active-item > .ps-menu-button {
+    background: #ffffff !important;
+    color: #009688 !important;
+    box-shadow: 0 4px 12px rgba(0, 80, 70, .18) !important;
+}
+
+/* Collapsed Hover */
+
+.custom-sidebar.ps-collapsed .ps-menu-button:hover {
+    background: rgba(255, 255, 255, .22) !important;
+    transform: none !important;
+}
+
+.custom-sidebar.ps-collapsed .active-item > .ps-menu-button:hover {
+    background: #ffffff !important;
+}
+
+/* Collapsed Header */
+
+.custom-sidebar.ps-collapsed .sidebar-header {
+    justify-content: center;
+    padding: 0;
+}
+
+/* Prevent Horizontal Overflow */
+
+.custom-sidebar.ps-collapsed .ps-sidebar-container,
+.custom-sidebar.ps-collapsed .ps-menu-root {
+    overflow-x: hidden !important;
+}
+
+/* =====================================
+          RESPONSIVE DESIGN
+===================================== */
+
 @media (max-width: 768px) {
+
+    .custom-sidebar {
+        width: 250px !important;
+        min-width: 250px !important;
+        max-width: 250px !important;
+    }
+
     .sidebar-header {
         padding: 0 16px;
     }
 
     .sidebar-close-btn {
-        display: flex; /* Pull close cross into mobile layouts */
-        color: #ffffff;
+        display: flex;
     }
 }
