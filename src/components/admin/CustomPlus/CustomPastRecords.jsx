@@ -1,26 +1,59 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Filter, History, RefreshCw, Loader2, AlertCircle, BarChart3 } from "lucide-react";
+import * as XLSX from "xlsx";
+import {
+  ArrowLeft,
+  Filter,
+  History,
+  UserCheck,
+  FileSpreadsheet,
+  Archive,
+  X,
+  RefreshCw,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import DataTable from "../../common/Table/DataTable";
-import { getApiError, getBulkJobs } from "../../../api/adminService"; // adjust path to your service file
-import { formatDateTime, statusKind } from "./bulkJobUtils";
+import { enableRecipients, getActiveRecipients, getApiError, getInactiveRecipients } from "../../../api/adminService"; // adjust path to your service file
 import "../../../css/ACustomPastRecords.css";
-  import "../../../css/ACustomStatus.css";
+import "./CustomPastRecords.css";
 
-// Past Records = every bulk job the admin has created (GET api/admin/bulk-jobs)
+// Past Records = every user you ever added (Active + Inactive).
+//   KEEP     -> already shown in the Custom+ table
+//   INACTIVE -> not in Custom+; tick them and click "Enable Users" to bring them back
+const emptyFilters = { duplicateName: false, duplicateEmail: false, duplicateMobile: false };
+
+// true for rows whose value appears more than once
+const buildDuplicateChecker = (rows, key) => {
+  const counts = {};
+  rows.forEach((r) => {
+    const v = String(r[key] || "").trim().toLowerCase();
+    if (v) counts[v] = (counts[v] || 0) + 1;
+  });
+  return (row) => counts[String(row[key] || "").trim().toLowerCase()] > 1;
+};
+
 const CustomPastRecords = () => {
   const navigate = useNavigate();
 
-  const [jobs, setJobs] = useState([]);
-  const [statusFilter, setStatusFilter] = useState("");
+  const [rows, setRows] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [filters, setFilters] = useState(emptyFilters);
   const [loading, setLoading] = useState(true);
+  const [enabling, setEnabling] = useState(false);
   const [status, setStatus] = useState({ type: "", text: "" });
 
-  const loadJobs = useCallback(async () => {
+  // ---------- Load (GET api/admin/recipients/active + /inactive) ----------
+  const loadRecords = useCallback(async () => {
     setLoading(true);
-    setStatus({ type: "", text: "" });
     try {
-      setJobs(await getBulkJobs());
+      const [active, inactive] = await Promise.all([getActiveRecipients(), getInactiveRecipients()]);
+      setRows([
+        ...active.map((r) => ({ ...r, isActive: true })),
+        ...inactive.map((r) => ({ ...r, isActive: false })),
+      ]);
+      setSelectedIds([]);
     } catch (err) {
       console.error(err);
       setStatus({ type: "error", text: getApiError(err, "Could not load past records.") });
@@ -30,67 +63,127 @@ const CustomPastRecords = () => {
   }, []);
 
   useEffect(() => {
-    loadJobs();
-  }, [loadJobs]);
+    loadRecords();
+  }, [loadRecords]);
 
-  // filter options come from the statuses that really exist in the data
-  const statusOptions = useMemo(() => [...new Set(jobs.map((j) => j.status).filter(Boolean))], [jobs]);
-  const filtered = useMemo(
-    () => (statusFilter ? jobs.filter((j) => j.status === statusFilter) : jobs),
-    [jobs, statusFilter]
-  );
+  // ---------- Filters (every ticked filter must match) ----------
+  const filtered = useMemo(() => {
+    const isDupName = buildDuplicateChecker(rows, "name");
+    const isDupEmail = buildDuplicateChecker(rows, "email");
+    const isDupMobile = buildDuplicateChecker(rows, "mobile");
+    return rows.filter(
+      (r) =>
+        (!filters.duplicateName || isDupName(r)) &&
+        (!filters.duplicateEmail || isDupEmail(r)) &&
+        (!filters.duplicateMobile || isDupMobile(r))
+    );
+  }, [rows, filters]);
 
-  const openStatus = (id) => navigate(`/admin/custom-status?jobId=${encodeURIComponent(id)}`);
+  const toggleFilter = (name) => setFilters((prev) => ({ ...prev, [name]: !prev[name] }));
 
+  // ---------- Selection ----------
+  const allSelected = filtered.length > 0 && filtered.every((r) => selectedIds.includes(r.id));
+  const toggleAll = () => setSelectedIds(allSelected ? [] : filtered.map((r) => r.id));
+  const toggleRow = (id) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  // ---------- Enable Users: ticked INACTIVE records come back into the Custom+ table ----------
+  // POST api/admin/recipients/bulk/enable  { recipientIds: [..] }
+  const handleEnable = async () => {
+    if (enabling) return;
+    if (!selectedIds.length) {
+      setStatus({ type: "error", text: "Tick at least one record first." });
+      return;
+    }
+    const ids = rows.filter((r) => selectedIds.includes(r.id) && !r.isActive).map((r) => r.id);
+    if (!ids.length) {
+      setStatus({ type: "ok", text: "The ticked records are already in the Custom+ table." });
+      return;
+    }
+    try {
+      setEnabling(true);
+      setStatus({ type: "", text: "" });
+      const { enabled } = await enableRecipients(ids);
+      await loadRecords();
+      setStatus({
+        type: "ok",
+        text: `${enabled} user${enabled === 1 ? "" : "s"} enabled. ${enabled === 1 ? "It is" : "They are"} now in the Custom+ table.`,
+      });
+    } catch (err) {
+      console.error(err);
+      setStatus({ type: "error", text: getApiError(err, "Could not enable users. Please try again.") });
+    } finally {
+      setEnabling(false);
+    }
+  };
+
+  // ---------- Export to Excel (ticked rows, or every row shown) ----------
+  const handleExport = () => {
+    const source = selectedIds.length ? filtered.filter((r) => selectedIds.includes(r.id)) : filtered;
+    if (!source.length) {
+      setStatus({ type: "error", text: "No records to export." });
+      return;
+    }
+    const data = source.map((r, i) => ({
+      "Sr. No.": i + 1,
+      Name: r.name || "",
+      "Email Id": r.email || "",
+      "WhatsApp No.": r.mobile || "",
+      Status: r.isActive ? "KEEP" : "INACTIVE",
+    }));
+    const sheet = XLSX.utils.json_to_sheet(data);
+    sheet["!cols"] = [{ wch: 8 }, { wch: 24 }, { wch: 30 }, { wch: 16 }, { wch: 12 }];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Past Records");
+    XLSX.writeFile(book, "past-records.xlsx");
+    setStatus({ type: "ok", text: `${source.length} record${source.length > 1 ? "s" : ""} exported.` });
+  };
+
+  // ---------- Columns ----------
   const columns = useMemo(
     () => [
-      { id: "srNo", header: "Sr. No.", enableSorting: false, cell: ({ row }) => row.index + 1, meta: { width: "80px", className: "text-center" } },
       {
-        id: "design",
-        header: "Design / Template",
-        accessorFn: (r) => r.designName || r.templateName || "-",
-        meta: { width: "200px", className: "text-center" },
-      },
-      { accessorKey: "channels", header: "Channel", meta: { width: "110px", className: "text-center" } },
-      {
-        id: "output",
-        header: "Output",
-        accessorFn: (r) => [r.outputType, r.outputFormat].filter(Boolean).join(" / ") || "-",
-        meta: { width: "120px", className: "text-center" },
-      },
-      {
-        id: "date",
-        header: "Created / Scheduled",
-        accessorFn: (r) => r.scheduledAtUtc || r.createdAt || "",
-        cell: ({ row }) => formatDateTime(row.original.scheduledAtUtc || row.original.createdAt),
-        meta: { width: "170px", className: "text-center" },
-      },
-      { accessorKey: "total", header: "Total", meta: { width: "80px", className: "text-center" } },
-      { accessorKey: "sent", header: "Sent", meta: { width: "80px", className: "text-center" } },
-      { accessorKey: "failed", header: "Failed", meta: { width: "80px", className: "text-center" } },
-      { accessorKey: "pending", header: "Pending", meta: { width: "80px", className: "text-center" } },
-      {
-        accessorKey: "status",
-        header: "Status",
-        cell: ({ row }) => (
-          <span className={`cs-badge cs-${statusKind(row.original.status)}`}>{row.original.status || "-"}</span>
-        ),
-        meta: { width: "120px", className: "text-center" },
-      },
-      {
-        id: "view",
-        header: "Sent Status",
+        id: "select",
         enableSorting: false,
-        cell: ({ row }) => (
-          <button type="button" className="cs-link-btn" onClick={() => openStatus(row.original.id)}>
-            <BarChart3 size={15} /> View
-          </button>
+        header: () => (
+          <label className="pr2-select-all">
+            <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+            <span>Select All</span>
+          </label>
         ),
-        meta: { width: "110px", className: "text-center" },
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            checked={selectedIds.includes(row.original.id)}
+            onChange={() => toggleRow(row.original.id)}
+          />
+        ),
+        meta: { width: "130px", className: "text-center" },
+      },
+      {
+        id: "srNo",
+        header: "Sr. No.",
+        enableSorting: false,
+        cell: ({ row }) => row.index + 1,
+        meta: { width: "90px", className: "text-center" },
+      },
+      { accessorKey: "name", header: "Name", meta: { width: "200px" } },
+      { accessorKey: "email", header: "Email Id", meta: { width: "280px" } },
+      { accessorKey: "mobile", header: "WhatsApp No.", meta: { width: "170px", className: "text-center" } },
+      {
+        id: "status",
+        header: "Status",
+        accessorFn: (r) => (r.isActive ? "KEEP" : "INACTIVE"),
+        cell: ({ row }) => (
+          <span className={row.original.isActive ? "pr2-keep" : "pr2-off"}>
+            {row.original.isActive ? "KEEP" : "INACTIVE"}
+          </span>
+        ),
+        meta: { width: "120px", className: "text-center" },
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [selectedIds, filtered]
   );
 
   return (
@@ -110,45 +203,65 @@ const CustomPastRecords = () => {
           </button>
         </header>
 
-        <div className="pr-actions">
-          <button type="button" className="pr-pill" onClick={() => navigate("/admin/custom-status")}>
-            <BarChart3 size={18} />
-            <span>Sent Status</span>
-          </button>
-          <button type="button" className="pr-pill pr-pill-ghost" onClick={loadJobs} disabled={loading} aria-label="Refresh records">
-            <RefreshCw size={18} className={loading ? "pr-spin" : ""} />
-            <span>Refresh</span>
+        {/* Inactive Records -> Retrieve Records page */}
+        <div className="pr2-top">
+          <button type="button" className="pr-pill" onClick={() => navigate("/admin/custom-retrieve-records")}>
+            <Archive size={18} />
+            <span>Inactive Records</span>
           </button>
         </div>
 
+        {/* Filters + actions */}
+        <div className="pr2-bar">
+          <span className="pr2-bar-label">
+            <Filter size={16} />
+            Filters:
+          </span>
+
+          <label className="pr2-chip">
+            <input type="checkbox" checked={filters.duplicateName} onChange={() => toggleFilter("duplicateName")} />
+            <span>Duplicate Name</span>
+          </label>
+          <label className="pr2-chip">
+            <input type="checkbox" checked={filters.duplicateEmail} onChange={() => toggleFilter("duplicateEmail")} />
+            <span>Duplicate Email</span>
+          </label>
+          <label className="pr2-chip">
+            <input type="checkbox" checked={filters.duplicateMobile} onChange={() => toggleFilter("duplicateMobile")} />
+            <span>Duplicate Mobile</span>
+          </label>
+
+          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleEnable} disabled={enabling || loading}>
+            {enabling ? <Loader2 size={17} className="pr2-spin" /> : <UserCheck size={17} />}
+            <span>Enable Users</span>
+          </button>
+          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleExport} disabled={loading}>
+            <FileSpreadsheet size={17} />
+            <span>Export to Excel</span>
+          </button>
+          <button type="button" className="pr2-btn pr2-btn-red pr2-btn-round" onClick={() => setFilters(emptyFilters)} aria-label="Clear filters" title="Clear filters">
+            <X size={18} />
+          </button>
+          <button type="button" className="pr2-btn pr2-btn-ghost pr2-btn-round" onClick={loadRecords} disabled={loading} aria-label="Refresh" title="Refresh">
+            <RefreshCw size={17} className={loading ? "pr2-spin" : ""} />
+          </button>
+        </div>
+
+        <p className="pr2-count">
+          {selectedIds.length} selected / {filtered.length} total
+        </p>
+
         {status.text && (
-          <div className={`pr-status ${status.type}`} role="status">
-            <AlertCircle size={18} />
+          <div className={`pr2-status ${status.type}`} role="status">
+            {status.type === "ok" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
             <span>{status.text}</span>
           </div>
         )}
 
-        <div className="pr-filters">
-          <span className="pr-filters-label">
-            <Filter size={16} />
-            Filter:
-          </span>
-          <select className="cs-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
-            <option value="">All statuses</option>
-            {statusOptions.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <span className="pr-count">
-            <History size={16} />
-            Past Records ({filtered.length})
-          </span>
-        </div>
-
         <div className="pr-table">
           {loading ? (
             <div className="pr-loading">
-              <Loader2 size={22} className="pr-spin" />
+              <Loader2 size={22} className="pr2-spin" />
               <span>Loading records...</span>
             </div>
           ) : (

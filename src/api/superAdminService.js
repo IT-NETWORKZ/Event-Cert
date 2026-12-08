@@ -26,9 +26,9 @@ export const getTemplates = async () => {
     : data?.templates ?? data?.data ?? data?.items ?? [];
 };
 
-// PATCH api/superadmin/templates/{id}/status   (change the URL / body key if your API differs)
+// PATCH api/superadmin/templates/{id}/status   body: { nBit: true | false }  (TemplateStatusDto.nBit)
 export const setTemplateStatus = async (id, enabled) => {
-  const { data } = await api.patch(`/superadmin/templates/${id}/status`, { isEnabled: enabled });
+  const { data } = await api.patch(`/superadmin/templates/${id}/status`, { nBit: !!enabled });
   return data;
 };
 
