@@ -141,6 +141,11 @@ export const setEventStatus = async (id, enabled) => {
 // Readable message from an axios error (backend sends plain text, a JSON string, or { message / title })
 export const getApiError = (err, fallback = "Something went wrong.") => {
   const d = err?.response?.data;
+  // IIS error pages come back as HTML - never show raw markup to the user
+  if (typeof d === "string" && /<\s*(html|!doctype)/i.test(d)) {
+    const code = err?.response?.status;
+    return code === 403 ? "Server blocked this request (403). Please contact support." : fallback;
+  }
   if (typeof d === "string" && d.trim()) return d;
   return d?.message || d?.title || (err?.response ? fallback : "Could not reach the server. Try again.");
 };
@@ -193,9 +198,9 @@ export const getRecipients = async ({ search = "", page = 1, pageSize = 500, isA
   return list.map(toRecipientRow);
 };
 
-// PATCH api/admin/recipients/{id}/status
+// POST api/admin/recipients/{id}/status
 export const setRecipientStatus = async (id, isActive) => {
-  const { data } = await api.patch(`/admin/recipients/${id}/status`, { isActive });
+  const { data } = await api.post(`/admin/recipients/${id}/status`, { isActive });
   return data;
 };
 
@@ -230,21 +235,21 @@ const idParts = (ids, size = 500) => {
   return parts;
 };
 
-// PATCH api/admin/recipients/bulk/enable  { recipientIds: [..] }  -> { enabled }
+// POST api/admin/recipients/bulk/enable  { recipientIds: [..] }  -> { enabled }
 export const enableRecipients = async (ids) => {
   let enabled = 0;
   for (const part of idParts(ids)) {
-    const { data } = await api.patch("/admin/recipients/bulk/enable", { recipientIds: part });
+    const { data } = await api.post("/admin/recipients/bulk/enable", { recipientIds: part });
     enabled += data?.enabled ?? 0;
   }
   return { enabled };
 };
 
-// PATCH api/admin/recipients/bulk/disable  { recipientIds: [..] }  -> { disabled }
+// POST api/admin/recipients/bulk/disable  { recipientIds: [..] }  -> { disabled }
 export const disableRecipients = async (ids) => {
   let disabled = 0;
   for (const part of idParts(ids)) {
-    const { data } = await api.patch("/admin/recipients/bulk/disable", { recipientIds: part });
+    const { data } = await api.post("/admin/recipients/bulk/disable", { recipientIds: part });
     disabled += data?.disabled ?? 0;
   }
   return { disabled };

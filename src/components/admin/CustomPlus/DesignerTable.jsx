@@ -85,16 +85,6 @@ const chipStyle = {
   cursor: "pointer",
 };
 
-const userBtnStyle = {
-  color: "#fff",
-  border: "none",
-  borderRadius: 999,
-  padding: "10px 22px",
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: "pointer",
-};
-
 // {{1}} is never typed: it is filled with the user's name from the table
 const NAME_PARAM = 1;
 
@@ -274,10 +264,9 @@ const DesignerTable = ({
   const [filters, setFilters] = useState(emptyFilters);
   const [status, setStatus] = useState({ type: "", text: "" });
   const [draftOpen, setDraftOpen] = useState(false); // Draft popup
+  const [disabling, setDisabling] = useState(false); // red X (disable ticked users)
 
   const [saving, setSaving] = useState(null); // "image" | "pdf" | null
-  const [bulkBusy, setBulkBusy] = useState(null); // "disable" | null
-  const [bulkMsg, setBulkMsg] = useState({ type: "", text: "" }); // message next to Disable / Remove Users
   const [savedFiles, setSavedFiles] = useState([]); // [{ name, url }] saved by the last Send
   const [generatedFiles, setGeneratedFiles] = useState([]); // [{ name, url }] made by the server (wwwroot/generated)
   const pollRef = useRef(0); // a new Send cancels the previous status polling
@@ -387,45 +376,37 @@ const DesignerTable = ({
     }
   };
 
-  // ---------- Disable the ticked users ----------
-  // Sample rows are demo data only, so they are never sent to the API.
-  const getTickedRealIds = () =>
-    rows.filter((r) => selectedIds.includes(r.id) && !r.isSample).map((r) => r.id);
-
-  const reloadActive = async () => {
-    const list = await loadRecipients();
-    setRows(list);
-    setSelectedIds([]);
-  };
-
-  // PATCH api/admin/recipients/bulk/disable
-  const handleDisableUsers = async () => {
-    if (bulkBusy) return;
-    const ids = getTickedRealIds();
-    if (!ids.length) {
-      setBulkMsg({
-        type: "error",
-        text: selectedIds.length
-          ? "Sample rows cannot be disabled. Upload your Excel file and click Add first."
-          : "Tick at least one user first.",
-      });
+  // ---------- Red X button: disable the ticked users -> they move to Past Records ----------
+  // POST api/admin/recipients/bulk/disable  { recipientIds: [..] }
+  const handleDisableTicked = async () => {
+    if (disabling) return;
+    const ticked = rows.filter((r) => selectedIds.includes(r.id));
+    if (!ticked.length) {
+      setStatus({ type: "error", text: "Tick at least one user first, then click the red X." });
       return;
     }
-
+    // demo rows are never sent to the API
+    const ids = ticked.filter((r) => !r.isSample).map((r) => r.id);
+    if (!ids.length) {
+      setStatus({ type: "error", text: "Sample rows cannot be disabled. Upload your Excel file and click Add first." });
+      return;
+    }
     try {
-      setBulkBusy("disable");
-      setBulkMsg({ type: "", text: "" });
+      setDisabling(true);
+      setStatus({ type: "", text: "" });
       const { disabled } = await disableRecipients(ids);
-      await reloadActive();
-      setBulkMsg({
+      const list = await loadRecipients();
+      setRows(list);
+      setSelectedIds([]);
+      setStatus({
         type: "ok",
-        text: `${disabled} user${disabled === 1 ? "" : "s"} disabled. You can enable them again in Retrieve Records.`,
+        text: `${disabled} user${disabled === 1 ? "" : "s"} moved to Past Records. Enable them there to bring them back.`,
       });
     } catch (err) {
       console.error(err);
-      setBulkMsg({ type: "error", text: getApiError(err, "Could not disable users.") });
+      setStatus({ type: "error", text: getApiError(err, "Could not disable users.") });
     } finally {
-      setBulkBusy(null);
+      setDisabling(false);
     }
   };
 
@@ -519,6 +500,30 @@ const DesignerTable = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selectedIds, filteredData]
   );
+
+  // ---------- Export to Excel (ticked rows, or every row shown in the table) ----------
+  const handleExport = () => {
+    const source = selectedIds.length ? filteredData.filter((r) => selectedIds.includes(r.id)) : filteredData;
+    if (!source.length) {
+      setStatus({ type: "error", text: "No records to export." });
+      return;
+    }
+    const data = source.map((r, i) => ({
+      "Sr. No.": i + 1,
+      Name: r.name || "",
+      Email: r.email || "",
+      Mobile: r.mobile || "",
+      GroupName: r.groupName || "",
+      Text1: r.text1 || "",
+      Text2: r.text2 || "",
+      Text3: r.text3 || "",
+      Text4: r.text4 || "",
+    }));
+    const sheet = XLSX.utils.json_to_sheet(data);
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Custom+");
+    XLSX.writeFile(book, "custom-plus-users.xlsx");
+  };
 
   // ---------- Button handlers ----------
   const handleDraft = () => setDraftOpen(true);
@@ -1045,40 +1050,17 @@ const DesignerTable = ({
         <button
           type="button"
           className="dsg-clear"
-          onClick={() => setFilters(emptyFilters)}
-          aria-label="Clear filters"
+          onClick={handleDisableTicked}
+          disabled={disabling}
+          aria-label="Disable ticked users"
+          title="Disable ticked users (they move to Past Records)"
         >
           X
         </button>
-      </div>
 
-      {/* ================= DISABLE USERS ================= */}
-      {/* inline styles only, so no CSS rule can hide it */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 12,
-          flexWrap: "wrap",
-          margin: "14px 0",
-          width: "100%",
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleDisableUsers}
-          disabled={!!bulkBusy}
-          style={{ ...userBtnStyle, background: "#2563eb" }}
-        >
-          {bulkBusy === "disable" ? "Disabling..." : "Disable Users"}
+        <button type="button" className="dsg-pill dsg-pill-green" onClick={handleExport}>
+          Export to Excel
         </button>
-        <span style={{ fontSize: 13.5, color: "#475569" }}>{selectedIds.length} selected</span>
-        {bulkMsg.text && (
-          <span style={{ fontSize: 13.5, fontWeight: 600, color: bulkMsg.type === "ok" ? "#15803d" : "#dc2626" }}>
-            {bulkMsg.text}
-          </span>
-        )}
       </div>
 
       {/* ================= TABLE ================= */}

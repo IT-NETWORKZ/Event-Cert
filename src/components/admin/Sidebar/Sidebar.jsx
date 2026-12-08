@@ -2,6 +2,7 @@
 import React from "react";
 import "./Sidebar.css";
 import logo from "../../../assets/img/logo_EventCert.png";
+import { FaCloudUploadAlt } from "react-icons/fa";
 
 import {
   ProSidebarProvider,
@@ -143,6 +144,17 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             }
           >
             Smart Hub
+          </MenuItem>
+
+           <MenuItem
+            title="Smart Hub - Certificate Designs"
+            icon={<FaCloudUploadAlt  />}
+            component={<NavLink to="/admin/upload-share" />}
+            className={
+              isActive("/admin/upload-share") ? "active-item" : ""
+            }
+          >
+            Upload & Share
           </MenuItem>
 
           <MenuItem

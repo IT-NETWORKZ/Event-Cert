@@ -44,10 +44,10 @@ const containerVariants = {
 
 // Tab configuration: key, icon, heading, subheading
 const TABS = [
-  { key: 'event',    Icon: ClipboardList, title: 'Create Event',          sub: 'Event Management' },
-  { key: 'creative', Icon: Send,          title: 'Personalize & Share',   sub: 'WhatsApp & Email' },
-  { key: 'combo',    Icon: CalendarClock, title: 'Event & Share',         sub: 'Combined Facility' },
-  { key: 'download', Icon: Download,      title: 'Personalize & Download', sub: 'Bulk Downloads' }
+  { key: 'event', Icon: ClipboardList, title: 'Create Event', sub: 'Event Management' },
+  { key: 'creative', Icon: Send, title: 'Personalize & Share', sub: 'WhatsApp & Email' },
+  { key: 'combo', Icon: CalendarClock, title: 'Event & Share', sub: 'Combined Facility' },
+  { key: 'download', Icon: Download, title: 'Personalize & Download', sub: 'Bulk Downloads' }
 ];
 
 const Subscription = () => {

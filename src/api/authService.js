@@ -14,10 +14,32 @@ const save = (data) => {
 };
 
 
+// ---------- role guard: each login form only accepts its own kind of account ----------
+const isSuperAdminRole = (role) => String(role || "").toLowerCase().replace(/[\s_-]/g, "") === "superadmin";
+
+// shaped like an axios error, so existing `err.response.data.message` handling shows it
+const loginRejected = () => {
+  const message = "Invalid email or password.";
+  const err = new Error(message);
+  err.response = { status: 401, data: { message } };
+  return err;
+};
+
+// wrong login page: the server already issued tokens, so revoke them and never save them
+const rejectLogin = async (data) => {
+  try {
+    await api.post("/auth/logout", { refreshToken: data?.refreshToken });
+  } catch {
+    /* ignore - nothing was saved locally anyway */
+  }
+  throw loginRejected();
+};
+
 // # ADMIN API //
 // LOGIN: saves the tokens
 export const login = async (email, password) => {
   const { data } = await api.post("/auth/login", { email, password });
+  if (isSuperAdminRole(data?.role)) return rejectLogin(data); // SuperAdmin must use /cpanel
   return save(data);
 };
 
@@ -29,6 +51,7 @@ export const register = async (payload) => {
 
 export const googleLogin = async (idToken) => {
   const { data } = await api.post("/auth/google-login", { idToken });
+  if (isSuperAdminRole(data?.role)) return rejectLogin(data);
   return save(data);
 };
 
@@ -59,14 +82,17 @@ export const adminResetPassword = async (token, newPassword, confirmPassword) =>
 //   api.post("/auth/reset-password", { token, newPassword });
 
 
+// Admin logout: clear the session, then always land on the public home page "/"
+// (SuperAdmin has its own superAdminlogout and keeps going to /cpanel)
 export const logout = async () => {
   try {
-   
     await api.post("/auth/logout", { refreshToken: tokenStore.refresh });
   } catch {
     // Ignore any network errors, always ensure local clearance happens
   } finally {
     tokenStore.clear(); // Clears accessToken, refreshToken, and user from localStorage
+    // full redirect: wins over any route guard that would send the admin to /cpanel
+    window.location.replace("/");
   }
 };
 
@@ -80,6 +106,7 @@ export const adminGetSubscriptionPlans = async () => {
 // # SUPERADMIN API //
 export const superAdminLogin = async (email, password) => {
   const { data } = await api.post("/auth/superadmin/login", { email, password });
+  if (!isSuperAdminRole(data?.role)) return rejectLogin(data); // only SuperAdmin may use /cpanel
   return save(data);
 };
 

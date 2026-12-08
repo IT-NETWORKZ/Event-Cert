@@ -34,6 +34,7 @@ import AForgotPassword from "../pages/Admin/AForgotPassword";
 
 
 import ResetPassword from "../components/admin/ResetPassword/ResetPassword";
+import Verification from "../components/home/footerpages/PopularLinks/Verification/Verification";
 import Preview from "../components/home/footerpages/PopularLinks/Preview/Preview";
 import Terms from "../components/home/footerpages/PopularLinks/T&C/Terms";
 import Shipping from "../components/home/footerpages/PopularLinks/Shipping&Delivery/Shipping";
@@ -64,11 +65,7 @@ import CResetPassword from "../components/cpanel/ResetPassword/CResetPassword";
 import Taxes from "../components/cpanel/Taxes/Taxes";
 import Event from "../components/home/eventinfo/Event";
 import EventFeedback from "../components/home/eventinfo/EventFeedback"; // adjust to where you saved it
-
 import MarkAttendance from "../components/home/eventinfo/MarkAttendance";   // ✅
-
-
-
 import ProtectedRoute from "../routes/ProtectedRoute";
 import PaymentGateway from "../components/PaymentGateway/PaymentGateway";
 
@@ -90,8 +87,8 @@ function AppRoutes() {
             <Route path="/admin/forgot-password" element={<AForgotPassword />} />
 
 
-
             {/* Popular Links (footer > Pages) */}
+            <Route path="/verify-certificate" element={<Verification />} />
             <Route path="/preview" element={<Preview />} />
             <Route path="/termsandconditions" element={<Terms />} />
             <Route path="/shippinganddelivery" element={<Shipping />} />
@@ -120,7 +117,7 @@ function AppRoutes() {
                     <Route path="dashboard" element={<Dashboard />} />
                     {/* /admin/profile */}
                     <Route path="profile" element={<Profile />} />
-                     <Route path="upload-share" element={<UploadShare />} />   {/* here */}
+                    <Route path="upload-share" element={<UploadShare />} />   {/* here */}
                     {/* /admin/subscriptionplan */}
                     <Route path="subscriptionplan" element={<Subscriptionplan />} />
                     {/* /admin/resetPassword */}

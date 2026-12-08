@@ -193,7 +193,13 @@ Popular Links
 
 
 <ul className="footer-links">
+<li>
 
+<ChevronRight size={14}/>
+
+<Link to="/verify-certificate">Verify Your Certificates</Link> 
+
+</li>
 
 <li>
 
