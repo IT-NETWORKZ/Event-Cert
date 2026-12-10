@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import DataTable from '../../common/Table/DataTable';
 import './AddTemplateTable.css';
-import { SEND_TYPES } from './templateOptions';
+import { SEND_TYPES, ADMINS } from './templateOptions';
+import { getTemplateId } from './templateUtils';
 import { getTemplates } from '../../../api/superAdminService.js'; // adjust path if needed
 
 const LIMIT = 50; // Text longer than this gets Read more / Read less
@@ -33,6 +34,43 @@ const ExpandText = ({ text }) => {
   );
 };
 
+// Status button with its own state: updates instantly, rolls back only if the API fails
+const StatusCell = ({ initial, onChange }) => {
+  const [on, setOn] = useState(initial);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setOn(initial);
+  }, [initial]);
+
+  const handleClick = async () => {
+    if (busy) return;
+    const next = !on;
+    setOn(next);
+    setBusy(true);
+    try {
+      await onChange(next);
+    } catch (err) {
+      console.error('Status API FAILED:', err, err.response?.data);
+      setOn(!next); // roll back
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className={`cap-status ${on ? 'on' : 'off'}`}
+      onClick={handleClick}
+      disabled={busy}
+      title="Click to change status"
+    >
+      {on ? 'Enabled' : 'Disabled'}
+    </button>
+  );
+};
+
 // case-insensitive field lookup: works for templateName / TemplateName / template_name
 const pick = (obj, ...keys) => {
   const map = {};
@@ -48,13 +86,24 @@ const pick = (obj, ...keys) => {
 
 const isTrue = (v) => [true, 1, '1', 'true', 'True', 'TRUE'].includes(v);
 
+// Admin name for the "User Name" column (shows the admin name, not the id)
+const adminNameOf = (t) => {
+  const apiName = pick(t, 'adminName', 'templateAdminName', 'userName');
+  if (apiName !== undefined && apiName !== '' && Number.isNaN(Number(apiName))) {
+    return String(apiName); // a real name sent by the API
+  }
+  const id = pick(t, 'templateAdminId', 'adminId') ?? apiName; // userName may just be the id
+  return ADMINS.find((a) => String(a.value) === String(id))?.label ?? '-';
+};
+
 // API row -> table row (add more property names in pick(...) if your API differs)
 const normalizeTemplate = (t, index) => {
   const type = Number(pick(t, 'templateType', 'type', 'templateTypeId'));
   const enabled = pick(t, 'isEnabled', 'nBit', 'enabled', 'isActive', 'status');
   return {
-    id: pick(t, 'templateId', 'id') ?? index,
-    userName: pick(t, 'userName', 'adminName', 'templateAdminName', 'templateAdminId') ?? '-',
+    id: getTemplateId(t) ?? index,
+    // admin name: use the name from the API if it sends one, else look up templateAdminId in ADMINS
+    userName: adminNameOf(t),
     name: pick(t, 'templateName', 'name') ?? '',
     utilityType: type === 1 ? 'Yes' : '-',
     marketingType: type === 2 ? 'Yes' : '-',
@@ -67,8 +116,7 @@ const normalizeTemplate = (t, index) => {
   };
 };
 
-const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleStatus }) => {
-  // if the parent passes `templates`, use them; otherwise fetch here
+const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleStatus, refreshKey = 0 }) => { // if the parent passes `templates`, use them; otherwise fetch here
   const selfFetch = templates === undefined;
 
   const [fetched, setFetched] = useState([]);
@@ -81,7 +129,6 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
     setError('');
     try {
       const list = await getTemplates();
-      console.log('Templates API response:', list); // check field names here
       setFetched(list);
     } catch (err) {
       console.error('Load Templates Error:', err, err.response?.data);
@@ -119,22 +166,26 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
   );
 
   // changes whenever a row is added or removed -> DataTable remounts with fresh data, back on page 1
-  const tableKey = `${tableData.length}-${tableData[0]?.id ?? 'none'}`;
+const tableKey = `${tableData.length}-${tableData[0]?.id ?? 'none'}-${refreshKey}`;
 
-  // optimistic update; rolls back if the parent's API call fails
-  const toggleStatus = async (row) => {
-    const next = !row.enabled;
+  // called by StatusCell; throws on failure so the button can roll back
+  const changeStatus = async (row, next) => {
     setStatusError('');
-    setStatusOverrides((prev) => ({ ...prev, [row.id]: next }));
 
-    if (!onToggleStatus) return; // local only until a status endpoint exists
+    const realId = getTemplateId(row.raw);
+    if (realId === undefined || realId === null) {
+      const msg = `Template id not found. Fields in the API row: ${Object.keys(row.raw || {}).join(', ')}`;
+      console.error(msg, row.raw);
+      setStatusError(msg);
+      throw new Error(msg);
+    }
 
     try {
-      await onToggleStatus(row.raw, next);
+      if (onToggleStatus) await onToggleStatus(row.raw, next, realId);
+      setStatusOverrides((prev) => ({ ...prev, [row.id]: next }));
     } catch (err) {
-      console.error('Update Status Error:', err, err.response?.data);
-      setStatusOverrides((prev) => ({ ...prev, [row.id]: row.enabled }));
       setStatusError(getErrorMessage(err, 'Failed to update status.'));
+      throw err;
     }
   };
 
@@ -190,14 +241,10 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
         header: 'Status',
         enableSorting: false,
         cell: ({ row }) => (
-          <button
-            type="button"
-            className={`cap-status ${row.original.enabled ? 'on' : 'off'}`}
-            onClick={() => toggleStatus(row.original)}
-            title="Click to change status"
-          >
-            {row.original.enabled ? 'Enabled' : 'Disabled'}
-          </button>
+          <StatusCell
+            initial={row.original.enabled}
+            onChange={(next) => changeStatus(row.original, next)}
+          />
         ),
         meta: { width: '130px', className: 'text-center' },
       },

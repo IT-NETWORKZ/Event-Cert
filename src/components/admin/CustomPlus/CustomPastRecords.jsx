@@ -15,13 +15,21 @@ import {
   AlertCircle,
 } from "lucide-react";
 import DataTable from "../../common/Table/DataTable";
-import { enableRecipients, getActiveRecipients, getApiError, getInactiveRecipients } from "../../../api/adminService"; // adjust path to your service file
+import {
+  enableRecipients,
+  disableRecipients,
+  getActiveRecipients,
+  getApiError,
+  getInactiveRecipients,
+} from "../../../api/adminService"; // adjust path to your service file
 import "../../../css/ACustomPastRecords.css";
 import "./CustomPastRecords.css";
 
 // Past Records = every user you ever added (Active + Inactive).
-//   KEEP     -> already shown in the Custom+ table
-//   INACTIVE -> not in Custom+; tick them and click "Enable Users" to bring them back
+//   KEEP     -> shown in the Custom+ table
+//   INACTIVE -> shown on the Retrieve Records page
+// Enable Users (green)  : ticked records -> Active (KEEP)
+// Red cross button      : ticked records -> Inactive (moves to Retrieve Records page)
 const emptyFilters = { duplicateName: false, duplicateEmail: false, duplicateMobile: false };
 
 // true for rows whose value appears more than once
@@ -42,7 +50,10 @@ const CustomPastRecords = () => {
   const [filters, setFilters] = useState(emptyFilters);
   const [loading, setLoading] = useState(true);
   const [enabling, setEnabling] = useState(false);
+  const [disabling, setDisabling] = useState(false);
   const [status, setStatus] = useState({ type: "", text: "" });
+
+  const busy = loading || enabling || disabling;
 
   // ---------- Load (GET api/admin/recipients/active + /inactive) ----------
   const loadRecords = useCallback(async () => {
@@ -83,37 +94,71 @@ const CustomPastRecords = () => {
 
   // ---------- Selection ----------
   const allSelected = filtered.length > 0 && filtered.every((r) => selectedIds.includes(r.id));
+
   const toggleAll = () => setSelectedIds(allSelected ? [] : filtered.map((r) => r.id));
+
   const toggleRow = (id) =>
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  // ---------- Enable Users: ticked INACTIVE records come back into the Custom+ table ----------
-  // POST api/admin/recipients/bulk/enable  { recipientIds: [..] }
+  // ---------- Enable Users (same as Retrieve Records) ----------
+  // PATCH api/admin/recipients/bulk/enable  { recipientIds: [..] }
   const handleEnable = async () => {
-    if (enabling) return;
     if (!selectedIds.length) {
       setStatus({ type: "error", text: "Tick at least one record first." });
       return;
     }
-    const ids = rows.filter((r) => selectedIds.includes(r.id) && !r.isActive).map((r) => r.id);
-    if (!ids.length) {
-      setStatus({ type: "ok", text: "The ticked records are already in the Custom+ table." });
-      return;
-    }
+
     try {
       setEnabling(true);
       setStatus({ type: "", text: "" });
-      const { enabled } = await enableRecipients(ids);
+
+      const { enabled } = await enableRecipients(selectedIds);
       await loadRecords();
+
       setStatus({
         type: "ok",
-        text: `${enabled} user${enabled === 1 ? "" : "s"} enabled. ${enabled === 1 ? "It is" : "They are"} now in the Custom+ table.`,
+        text: `${enabled} user${enabled === 1 ? "" : "s"} enabled successfully.`,
       });
     } catch (err) {
       console.error(err);
       setStatus({ type: "error", text: getApiError(err, "Could not enable users. Please try again.") });
     } finally {
       setEnabling(false);
+    }
+  };
+
+  // ---------- Red cross: move ticked records to Retrieve Records page (make Inactive) ----------
+  // PATCH api/admin/recipients/bulk/disable  { recipientIds: [..] }
+  const handleDisable = async () => {
+    if (!selectedIds.length) {
+      setStatus({ type: "error", text: "Tick at least one record first." });
+      return;
+    }
+    if (
+      !window.confirm(
+        `Move ${selectedIds.length} selected record${selectedIds.length === 1 ? "" : "s"} to Retrieve Records?`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setDisabling(true);
+      setStatus({ type: "", text: "" });
+
+      const res = await disableRecipients(selectedIds);
+      const count = res?.disabled ?? selectedIds.length;
+      await loadRecords();
+
+      setStatus({
+        type: "ok",
+        text: `${count} record${count === 1 ? "" : "s"} moved to Retrieve Records.`,
+      });
+    } catch (err) {
+      console.error(err);
+      setStatus({ type: "error", text: getApiError(err, "Could not move records. Please try again.") });
+    } finally {
+      setDisabling(false);
     }
   };
 
@@ -147,13 +192,14 @@ const CustomPastRecords = () => {
         enableSorting: false,
         header: () => (
           <label className="pr2-select-all">
-            <input type="checkbox" checked={allSelected} onChange={toggleAll} />
+            <input type="checkbox" className="pr2-check" checked={allSelected} onChange={toggleAll} />
             <span>Select All</span>
           </label>
         ),
         cell: ({ row }) => (
           <input
             type="checkbox"
+            className="pr2-check"
             checked={selectedIds.includes(row.original.id)}
             onChange={() => toggleRow(row.original.id)}
           />
@@ -167,8 +213,8 @@ const CustomPastRecords = () => {
         cell: ({ row }) => row.index + 1,
         meta: { width: "90px", className: "text-center" },
       },
-      { accessorKey: "name", header: "Name", meta: { width: "200px" } },
-      { accessorKey: "email", header: "Email Id", meta: { width: "280px" } },
+      { accessorKey: "name", header: "Name", meta: { width: "200px", className: "text-center" } },
+      { accessorKey: "email", header: "Email Id", meta: { width: "280px", className: "text-center" } },
       { accessorKey: "mobile", header: "WhatsApp No.", meta: { width: "170px", className: "text-center" } },
       {
         id: "status",
@@ -183,7 +229,7 @@ const CustomPastRecords = () => {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedIds, filtered]
+    [selectedIds, filtered, allSelected]
   );
 
   return (
@@ -198,7 +244,13 @@ const CustomPastRecords = () => {
             </h2>
             <span className="pr-underline" />
           </div>
-          <button type="button" className="pr-back" onClick={() => navigate("/admin/customplus")} aria-label="Back to Custom Plus" title="Back">
+          <button
+            type="button"
+            className="pr-back"
+            onClick={() => navigate("/admin/customplus")}
+            aria-label="Back to Custom Plus"
+            title="Back"
+          >
             <ArrowLeft size={20} />
           </button>
         </header>
@@ -219,30 +271,67 @@ const CustomPastRecords = () => {
           </span>
 
           <label className="pr2-chip">
-            <input type="checkbox" checked={filters.duplicateName} onChange={() => toggleFilter("duplicateName")} />
+            <input
+              type="checkbox"
+              className="pr2-check"
+              checked={filters.duplicateName}
+              onChange={() => toggleFilter("duplicateName")}
+            />
             <span>Duplicate Name</span>
           </label>
           <label className="pr2-chip">
-            <input type="checkbox" checked={filters.duplicateEmail} onChange={() => toggleFilter("duplicateEmail")} />
+            <input
+              type="checkbox"
+              className="pr2-check"
+              checked={filters.duplicateEmail}
+              onChange={() => toggleFilter("duplicateEmail")}
+            />
             <span>Duplicate Email</span>
           </label>
           <label className="pr2-chip">
-            <input type="checkbox" checked={filters.duplicateMobile} onChange={() => toggleFilter("duplicateMobile")} />
+            <input
+              type="checkbox"
+              className="pr2-check"
+              checked={filters.duplicateMobile}
+              onChange={() => toggleFilter("duplicateMobile")}
+            />
             <span>Duplicate Mobile</span>
           </label>
 
-          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleEnable} disabled={enabling || loading}>
+          <button type="button" className="pr2-link" onClick={() => setFilters(emptyFilters)}>
+            Clear filters
+          </button>
+
+          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleEnable} disabled={busy}>
             {enabling ? <Loader2 size={17} className="pr2-spin" /> : <UserCheck size={17} />}
             <span>Enable Users</span>
           </button>
-          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleExport} disabled={loading}>
+
+          <button type="button" className="pr2-btn pr2-btn-green" onClick={handleExport} disabled={busy}>
             <FileSpreadsheet size={17} />
             <span>Export to Excel</span>
           </button>
-          <button type="button" className="pr2-btn pr2-btn-red pr2-btn-round" onClick={() => setFilters(emptyFilters)} aria-label="Clear filters" title="Clear filters">
-            <X size={18} />
+
+          {/* Red cross: move ticked records to Retrieve Records page */}
+          <button
+            type="button"
+            className="pr2-btn pr2-btn-red pr2-btn-round"
+            onClick={handleDisable}
+            disabled={busy}
+            aria-label="Move selected to Retrieve Records"
+            title="Move selected to Retrieve Records"
+          >
+            {disabling ? <Loader2 size={18} className="pr2-spin" /> : <X size={18} />}
           </button>
-          <button type="button" className="pr2-btn pr2-btn-ghost pr2-btn-round" onClick={loadRecords} disabled={loading} aria-label="Refresh" title="Refresh">
+
+          <button
+            type="button"
+            className="pr2-btn pr2-btn-ghost pr2-btn-round"
+            onClick={loadRecords}
+            disabled={busy}
+            aria-label="Refresh"
+            title="Refresh"
+          >
             <RefreshCw size={17} className={loading ? "pr2-spin" : ""} />
           </button>
         </div>

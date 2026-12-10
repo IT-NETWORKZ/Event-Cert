@@ -15,8 +15,34 @@
 .pr2-bar-label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #1e293b; }
 
 .pr2-chip { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; color: #334155; font-size: 0.92rem; }
-.pr2-chip input, .pr2-select-all input { width: 16px; height: 16px; cursor: pointer; accent-color: #0e9384; }
 .pr2-select-all { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; white-space: nowrap; }
+
+/* Small checkboxes (table rows, Select All and filters) */
+.pr2-check,
+.pr-table .pr2-check,
+.pr2-bar .pr2-check {
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  accent-color: #0e9384;
+  vertical-align: middle;
+  flex: 0 0 auto;
+}
+
+.pr2-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #0e9384;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
 
 .pr2-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;

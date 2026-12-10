@@ -16,7 +16,30 @@ export const createTemplate = async (values) => {
 
   const { data } = await api.post("/superadmin/templates", payload);
   return data;
+
 };
+
+// PUT api/superadmin/templates/{id}   body: same as create
+export const updateTemplate = async (id, values) => {
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error(`Invalid template id: ${id}`);
+  }
+
+  const payload = {
+    templateType: Number(values.templateType),
+    sendType: Number(values.sendType),
+    templateName: values.templateName.trim(),
+    message: values.message,
+    withUserName: !!values.withUserName,
+    noOfParameters: Number(values.noOfParameters || 0),
+    templateAdminId: Number(values.templateAdminId),
+  };
+
+  const { data } = await api.put(`/superadmin/templates/${numericId}`, payload);
+  return data;
+};
+
 
 // GET api/superadmin/templates
 export const getTemplates = async () => {
@@ -27,9 +50,19 @@ export const getTemplates = async () => {
 };
 
 // PATCH api/superadmin/templates/{id}/status   body: { nBit: true | false }  (TemplateStatusDto.nBit)
+// export const setTemplateStatus = async (id, enabled) => {
+//   const { data } = await api.patch(`/superadmin/templates/${id}/status`, { nBit: !!enabled });
+//   return data;
+// };
+
+// PATCH /superadmin/templates/{id}/status   body: { nBit: true | false }
 export const setTemplateStatus = async (id, enabled) => {
-  const { data } = await api.patch(`/superadmin/templates/${id}/status`, { nBit: !!enabled });
-  return data;
+  const numericId = Number(id);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error(`Invalid template id: ${id}`);
+  }
+  const { data } = await api.patch(`/superadmin/templates/${numericId}/status`, { nBit: !!enabled });
+  return data; // { success, templateId, nBit, message }
 };
 
 /* ---------- PLANS (api/superadmin/templates-admin) ---------- */
