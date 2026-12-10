@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarCheck,
   Check,
+  ClipboardCheck,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -1111,12 +1112,11 @@ const Event = () => {
             <div className="evp-reg-head-text">
               <h3>Registration Details</h3>
             </div>
-         
           </div>
 
-          <form className="evp-reg-body" onSubmit={handleBook} noValidate>
+          <form id="evp-reg-form" className="evp-reg-body" onSubmit={handleBook} noValidate>
             {msg.text && <div className={`evp-msg ${msg.type}`}>{msg.text}</div>}
-                  
+
             {/* registration type */}
             <Step no="1" title="Registration type" note="Choose how you want to register" />
             <div className="evp-type-wrap">
@@ -1323,8 +1323,6 @@ const Event = () => {
 
             {/* buttons */}
             <div className="evp-actions">
-             
-
               {regType === "Group" && (
                 <div className="evp-member-actions">
                   <button type="button" className="evp-add-btn" title="Add participant" onClick={addMember}>
@@ -1423,19 +1421,21 @@ const Event = () => {
                   </div>
                 </div>
               </div>
-          <div style={{ textAlign: "center" }}>
-    <button type="submit" className="evp-book-btn" disabled={submitting}>
-        {submitting ? (
-            <>
-                <Loader2 size={16} className="evp-spin" /> Submitting...
-            </>
-        ) : (
-            <>
-                <Ticket size={16} /> Book Now
-            </>
-        )}
-    </button>
-</div>
+
+              {/* This button lives outside the <form>, so form="evp-reg-form" links it to the form */}
+              <div style={{ textAlign: "center" }}>
+                <button type="submit" form="evp-reg-form" className="evp-book-btn" disabled={submitting}>
+                  {submitting ? (
+                    <>
+                      <Loader2 size={16} className="evp-spin" /> Submitting...
+                    </>
+                  ) : (
+                    <>
+                      <Ticket size={16} /> Book Now
+                    </>
+                  )}
+                </button>
+              </div>
             </>
           )}
 
@@ -1451,7 +1451,6 @@ const Event = () => {
               <p className="evp-empty">No participants have registered yet.</p>
             )}
           </div>
-          
         </div>
       </div>
 
@@ -1658,22 +1657,35 @@ const Event = () => {
       {/* ===== PARTY POPPER (rendered on <body> so it covers the whole screen) ===== */}
       {createPortal(<PartyPopper burstKey={partyKey} />, document.body)}
 
-      {/* ===== FLOATING FEEDBACK ICON (rendered on <body> so no parent can hide it) ===== */}
+      {/* ===== FLOATING FEEDBACK + SURVEY ICONS (rendered on <body>) ===== */}
       {createPortal(
-        <button
-          type="button"
-          className="evp-fab"
-          onClick={() => navigate(`/eventfeedback?nID=${eventKey}`, { state: { eventTitle: event.title } })}
-          title="Event Feedback"
-          aria-label="Open event feedback"
-        >
-          <span className="evp-fab-pulse" aria-hidden="true"></span>
-          <MessagesSquare size={24} color="#ffffff" />
-          <span className="evp-fab-tip">Event Feedback</span>
-        </button>,
+        <>
+          <button
+            type="button"
+            className="evp-fab"
+            onClick={() => navigate(`/eventfeedback?nID=${eventKey}`, { state: { eventTitle: event.title } })}
+            title="Event Feedback"
+            aria-label="Open event feedback"
+          >
+            <span className="evp-fab-pulse" aria-hidden="true"></span>
+            <MessagesSquare size={24} color="#ffffff" />
+            <span className="evp-fab-tip">Event Feedback</span>
+          </button>
+
+          <button
+            type="button"
+            className="evp-fab evp-fab-survey"
+            onClick={() => navigate(`/EventSurvey?nID=${eventKey}`, { state: { eventTitle: event.title } })}
+            title="Event Survey"
+            aria-label="Open event survey"
+          >
+            <span className="evp-fab-pulse" aria-hidden="true"></span>
+            <ClipboardCheck size={24} color="#ffffff" />
+            <span className="evp-fab-tip">Event Survey</span>
+          </button>
+        </>,
         document.body
       )}
-
     </div>
   );
 };

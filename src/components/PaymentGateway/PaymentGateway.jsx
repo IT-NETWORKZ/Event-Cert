@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import {
   CreditCard,
   ShieldCheck,
@@ -22,6 +22,8 @@ import {
   getSubscriptionPlans,
   calculateSubscription,
   checkoutSubscription,
+  loadRazorpayScript,
+  verifySubscriptionPayment,
   getApiError,
 } from "../../api/adminService";
 import "./PaymentGateway.css";
@@ -128,6 +130,7 @@ const AnimatedAmount = ({ value, format }) => format(useCountUp(value));
 
 const PaymentGateway = () => {
   const { planId } = useParams();
+  const navigate = useNavigate(); // must live INSIDE the component
 
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -146,16 +149,11 @@ const PaymentGateway = () => {
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState("");
 
-  // Keep window pinned at top so admin layout stays in place
+  // Reset scroll once on load (no scroll listener: it fights Razorpay's modal)
   useEffect(() => {
-    const resetScroll = () => {
-      window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-    };
-    resetScroll();
-    window.addEventListener("scroll", resetScroll);
-    return () => window.removeEventListener("scroll", resetScroll);
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   }, []);
 
   // Fetch plan + initial calculation (no promo)
@@ -242,6 +240,9 @@ const PaymentGateway = () => {
       total: planPrice + gstAmount,
     };
   }, [plan, calc]);
+
+  const isFree = pricing.total <= 0;
+  const ready = agreedToTerms && !paying;
 
   const formatCurrency = (amount) =>
     `₹ ${Number(amount || 0).toLocaleString("en-IN", {
@@ -340,6 +341,57 @@ const PaymentGateway = () => {
     clearPromoMessage();
   };
 
+  /* ---------- Razorpay ---------- */
+  const openRazorpay = (order) => {
+    const options = {
+      key: order.razorpayKeyId,
+      amount: Math.round(Number(order.finalAmount) * 100),
+      currency: order.currency || "INR",
+      name: "EventCert",
+      description: order.planName || plan?.planName || "Subscription",
+      order_id: order.razorpayOrderId,
+
+      handler: async (response) => {
+        try {
+          setPaying(true);
+          const result = await verifySubscriptionPayment({
+            razorpayOrderId: response.razorpay_order_id,
+            razorpayPaymentId: response.razorpay_payment_id,
+            razorpaySignature: response.razorpay_signature,
+          });
+
+          if (result?.success) {
+            navigate("/admin/subscription/success", { replace: true });
+          } else {
+            setPayError(result?.message || "Payment verification failed.");
+          }
+        } catch (err) {
+          setPayError(getApiError(err, "Payment verification failed."));
+        } finally {
+          setPaying(false);
+        }
+      },
+
+      theme: { color: "#3399cc" },
+
+      modal: {
+        ondismiss: () => setPaying(false),
+      },
+    };
+
+    const rzp = new window.Razorpay(options);
+
+    rzp.on("payment.failed", (response) => {
+      console.error("Payment failed:", response.error);
+      setPayError(
+        response.error?.description || "Payment failed. Please try again."
+      );
+      setPaying(false);
+    });
+
+    rzp.open();
+  };
+
   // Checkout
   const handlePaymentSubmit = async (e) => {
     e.preventDefault();
@@ -354,14 +406,37 @@ const PaymentGateway = () => {
         promoCode: appliedCode,
       });
 
-      const url = result?.paymentUrl ?? result?.redirectUrl ?? result?.checkoutUrl;
+      // Some backends redirect instead of returning an order
+      const url =
+        result?.paymentUrl ?? result?.redirectUrl ?? result?.checkoutUrl;
       if (url) {
         window.location.href = url;
         return;
       }
 
-      // Razorpay checkout: open it here using `result`
-      console.log("Checkout response:", result);
+      const order = result?.data ?? result; // works for both shapes
+      console.log("Checkout order:", order);
+
+      // Free plan / 100% discount: backend already activated it, no Razorpay needed
+      if (order?.isFree || result?.isFree) {
+        navigate("/admin/subscription/success", { replace: true });
+        return;
+      }
+
+      if (!order?.razorpayOrderId) {
+        throw new Error("Checkout response is missing razorpayOrderId.");
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) {
+        setPayError(
+          "Could not load Razorpay. Check your internet connection or disable ad blockers, then try again."
+        );
+        setPaying(false);
+        return;
+      }
+
+      openRazorpay(order); // "paying" stays true until dismissed / finished
     } catch (err) {
       console.error("Checkout error:", err);
       if (appliedCode && isAlreadyUsed(err)) {
@@ -373,9 +448,10 @@ const PaymentGateway = () => {
           "This promo code was just redeemed and can't be used again. The discount has been removed."
         );
       } else {
-        setPayError(getApiError(err, "Unable to start payment. Please try again."));
+        setPayError(
+          getApiError(err, "Unable to start payment. Please try again.")
+        );
       }
-    } finally {
       setPaying(false);
     }
   };
@@ -399,9 +475,6 @@ const PaymentGateway = () => {
     );
   }
 
-  const isFree = pricing.total <= 0;
-  const ready = agreedToTerms && !paying;
-
   return (
     <div className="payment-page">
       <PromoCode />
@@ -422,10 +495,10 @@ const PaymentGateway = () => {
             </div>
 
             <span className="payment-ssl">
-    <Lock size={14} strokeWidth={3} />
-    <span>Secure payments powered by</span>
-    <strong>Razorpay</strong>
-</span>
+              <Lock size={14} strokeWidth={3} />
+              <span>Secure payments powered by</span>
+              <strong>Razorpay</strong>
+            </span>
           </div>
 
           <form onSubmit={handlePaymentSubmit} className="payment-form">
@@ -438,7 +511,9 @@ const PaymentGateway = () => {
                     <span className="payment-plan-icon">
                       <Crown size={18} />
                     </span>
-                    <strong title={plan?.planName || ""}>{plan?.planName || "-"}</strong>
+                    <strong title={plan?.planName || ""}>
+                      {plan?.planName || "-"}
+                    </strong>
                     <BadgeCheck className="payment-plan-check" size={18} />
                   </div>
                 </div>
@@ -449,7 +524,11 @@ const PaymentGateway = () => {
                   </label>
 
                   <div className="payment-promo-row">
-                    <div className={`payment-promo-input-wrap ${appliedCode ? "is-applied" : ""}`}>
+                    <div
+                      className={`payment-promo-input-wrap ${
+                        appliedCode ? "is-applied" : ""
+                      }`}
+                    >
                       <Tag size={17} />
                       <input
                         id="payment-promo"
@@ -551,7 +630,7 @@ const PaymentGateway = () => {
                 </span>
                 <span>
                   I agree to the{" "}
-                  <a href="/terms-and-conditions">Terms & Conditions</a>
+                  <a href="/terms-and-conditions">Terms &amp; Conditions</a>
                 </span>
               </label>
 
@@ -566,7 +645,9 @@ const PaymentGateway = () => {
 
               <button
                 type="submit"
-                className={`payment-submit-btn ${ready ? "is-ready" : ""} ${paying ? "is-loading" : ""}`}
+                className={`payment-submit-btn ${ready ? "is-ready" : ""} ${
+                  paying ? "is-loading" : ""
+                }`}
                 disabled={!agreedToTerms || paying}
               >
                 <span className="btn-shine" aria-hidden="true" />
@@ -612,7 +693,6 @@ const PaymentGateway = () => {
             </div>
           </form>
         </div>
-
       </div>
     </div>
   );

@@ -265,6 +265,7 @@ const DesignerTable = ({
   const [status, setStatus] = useState({ type: "", text: "" });
   const [draftOpen, setDraftOpen] = useState(false); // Draft popup
   const [disabling, setDisabling] = useState(false); // red X (disable ticked users)
+  const [togglingId, setTogglingId] = useState(null); // row whose Active / Inactive button is updating
 
   const [saving, setSaving] = useState(null); // "image" | "pdf" | null
   const [savedFiles, setSavedFiles] = useState([]); // [{ name, url }] saved by the last Send
@@ -360,19 +361,29 @@ const DesignerTable = ({
 
   // Activate / deactivate one recipient
   const toggleStatus = async (row) => {
-    if (row.isSample) return;
+    if (row.isSample || togglingId !== null) return;
     const next = !row.isActive;
+    setTogglingId(row.id);
+
+    // flip the button label right away (rolled back below if the API fails)
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, isActive: next } : r)));
+
     try {
       await setRecipientStatus(row.id, next);
-      if (next) {
-        setRows(rows.map((r) => (r.id === row.id ? { ...r, isActive: next } : r)));
-      } else {
-        // this list shows active users only -> a disabled user leaves it (see Retrieve Records)
-        setRows(rows.filter((r) => r.id !== row.id));
-        setSelectedIds(selectedIds.filter((id) => id !== row.id));
+      if (!next) {
+        // this list shows active users only: show "Inactive" for a moment, then the user moves to Past Records
+        setTimeout(() => {
+          setRows((prev) => prev.filter((r) => r.id !== row.id));
+          setSelectedIds((prev) => prev.filter((id) => id !== row.id));
+        }, 700);
       }
     } catch (err) {
+      console.error(err);
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, isActive: !next } : r)));
       setStatus({ type: "error", text: getApiError(err, "Could not update status.") });
+      window.scrollTo({ top: 0, behavior: "smooth" }); // the message is at the top of the page
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -405,6 +416,7 @@ const DesignerTable = ({
     } catch (err) {
       console.error(err);
       setStatus({ type: "error", text: getApiError(err, "Could not disable users.") });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setDisabling(false);
     }
@@ -490,15 +502,22 @@ const DesignerTable = ({
           row.original.isSample ? (
             "-"
           ) : (
-            <button type="button" className="dsg-pill" onClick={() => toggleStatus(row.original)}>
-              {row.original.isActive ? "Active" : "Inactive"}
+            <button
+              type="button"
+              className="dsg-pill"
+              disabled={togglingId === row.original.id}
+              style={row.original.isActive ? undefined : { background: "#8a9a98", boxShadow: "none" }}
+              onClick={() => toggleStatus(row.original)}
+              title={row.original.isActive ? "Click to make Inactive" : "Click to make Active"}
+            >
+              {togglingId === row.original.id ? "..." : row.original.isActive ? "Active" : "Inactive"}
             </button>
           ),
         meta: { width: "110px", className: "text-center" },
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedIds, filteredData]
+    [selectedIds, filteredData, togglingId]
   );
 
   // ---------- Export to Excel (ticked rows, or every row shown in the table) ----------

@@ -25,12 +25,13 @@ export const AdminProfile = async ({ values, imageFile }) => {
   return data; // { message, isProfileCreated, profile }
 };
 
-// Backend returns relative paths like /uploads/admins/xxx.jpg
 export const toImageUrl = (path) => {
   if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-  const origin = (api.defaults.baseURL || "").replace(/\/api\/?$/i, "");
-  return `${origin}${path}`;
+  const p = String(path).trim().replace(/\\/g, "/");
+  if (!p) return null;
+  if (/^(https?:|data:|blob:)/i.test(p)) return p;
+  const origin = (api.defaults.baseURL || "").replace(/\/api\/?$/i, "").replace(/\/$/, "");
+  return `${origin}${p.startsWith("/") ? "" : "/"}${p}`;
 };
 
 /* ---------- EVENTS ---------- */
@@ -43,6 +44,43 @@ const toEventTime = (value) => {
   const hr = h % 12 === 0 ? 12 : h % 12;
   return `${String(hr).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 };
+// GET one event for the public Event page (detail endpoint first, list as fallback)
+// 2) ---------------------------------------------------------------------
+// GET one event for the public Event page.
+// Order: GET /home/events/{id}  ->  GET /home/events (list)  ->  GET /admin/events (list, needs login)
+export const getPublicEventById = async (id) => {
+  const unwrap = (d) => d?.data ?? d?.event ?? d?.result ?? d;
+  const listOf = (d) =>
+    Array.isArray(d) ? d : d?.data ?? d?.events ?? d?.items ?? d?.rows ?? [];
+  const sameId = (e) =>
+    String(e?.eventId ?? e?.EventId ?? e?.id ?? e?.Id) === String(id);
+
+  // 1) detail endpoint
+  try {
+    const { data } = await api.get(`/home/events/${id}`);
+    const ev = unwrap(data);
+    if (ev && typeof ev === "object" && !Array.isArray(ev)) return ev;
+  } catch (err) {
+    const code = err?.response?.status;
+    if (code && ![404, 405].includes(code)) throw err;
+  }
+
+  // 2) public list
+  try {
+    const found = listOf(await getHomeEvents()).find(sameId);
+    if (found) return found;
+  } catch (err) {
+    /* try the next source */
+  }
+
+  // 3) admin list (only works when the admin is logged in)
+  try {
+    const { list } = await getEvents();
+    return list.find(sameId) || null;
+  } catch (err) {
+    return null;
+  }
+};
 
 const buildEventForm = (values) => {
   const form = new FormData();
@@ -52,9 +90,18 @@ const buildEventForm = (values) => {
     Mode: values.mode,
     OrganizationName: values.organizationName,
     EventTitle: values.eventTitle,
+
+    RegistrationType: values.registrationType, // Individual | Group | Both
+    IndividualRegistrationLimit: values.individualRegistrationLimit,
+    GroupRegistrationLimit: values.groupRegistrationLimit,
+    TotalParticipantsInGroup: values.totalParticipantsInGroup,
+
+    AdvertisementStartDate: values.advertisementStartDate ?? values.advStartDate,
+    AdvertisementEndDate: values.advertisementEndDate,
     AdvStartDate: values.advStartDate,
     AdvCompletionDate: values.advCompletionDate,
     EventStartDate: values.eventStartDate,
+    EventEndDate: values.eventEndDate ?? values.eventCompletionDate,
     EventCompletionDate: values.eventCompletionDate,
     EventTime: toEventTime(values.EventTime),
     Venue: values.venue,
@@ -80,9 +127,21 @@ const buildEventForm = (values) => {
     if (val !== undefined && val !== null && val !== "") form.append(key, val);
   });
 
-  if (values.bannerImage) form.append("Image1", values.bannerImage);
-  if (values.bannerImage2) form.append("Image2", values.bannerImage2);
-  if (values.qrCode) form.append("QrCode", values.qrCode);
+  // Domains[0].DomainName / InchargeName / InchargeMobileNo ...
+  (values.domains || [])
+    .filter((d) => d && String(d.domainName || "").trim())
+    .forEach((d, i) => {
+      form.append(`Domains[${i}].DomainName`, d.domainName);
+      form.append(`Domains[${i}].InchargeName`, d.inchargeName || "");
+      form.append(`Domains[${i}].InchargeMobileNo`, d.inchargeMobileNo || "");
+    });
+
+  // files (same names as Postman):
+  // BannerImage = top banner, Image1 + Image2 = gallery, QRCode = payment QR
+  if (values.bannerImage) form.append("BannerImage", values.bannerImage);
+  if (values.image1) form.append("Image1", values.image1);
+  if (values.image2 ?? values.bannerImage2) form.append("Image2", values.image2 ?? values.bannerImage2);
+  if (values.qrCode) form.append("QRCode", values.qrCode);
 
   return form;
 };
@@ -560,4 +619,35 @@ export const checkoutSubscription = async ({ planId, promoCode } = {}) => {
 
   const { data } = await api.post("/admin/subscription/checkout", payload);
   return data?.data ?? data;
+};
+
+/* ---------- RAZORPAY ---------- */
+
+const RAZORPAY_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+
+// Loads checkout.js once; resolves true/false
+export const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (window.Razorpay) return resolve(true);
+
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SRC;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+// POST api/admin/subscription/payments/verify
+export const verifySubscriptionPayment = async ({
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature,
+}) => {
+  const { data } = await api.post("/admin/subscription/payments/verify", {
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+  });
+  return data; // { success, message, data }
 };

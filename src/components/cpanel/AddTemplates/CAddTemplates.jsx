@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FileText, Check, Layers, Image as ImageIcon, Type, MessageSquare, Hash, Shield, RotateCcw, Send } from 'lucide-react';
+import { FileText, Check, Layers, Image as ImageIcon, Type, MessageSquare, Hash, Shield, RotateCcw, Send, X } from 'lucide-react';
 import './AddTemplates.css';
 import AddTemplateTable from './AddTemplateTable';
 import { TEMPLATE_TYPES, SEND_TYPES, ADMINS } from './templateOptions';
-import { createTemplate, getTemplates, setTemplateStatus } from '../../../api/superAdminService.js';
+import { getTemplateId, pickField, isTrue } from './templateUtils';
+import { createTemplate, updateTemplate, getTemplates, setTemplateStatus } from '../../../api/superAdminService.js';
 import { validateTemplate } from '../../../validations/superadmin/templateSchemas'; // Joi validation
 
 const emptyForm = {
@@ -42,14 +43,17 @@ const CAddTemplates = () => {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState(null); // null = adding, number = editing that template
+  const [refreshKey, setRefreshKey] = useState(0); // bumped after an edit so the table redraws
 
   const cardRef = useRef(null);
+  const isEditing = editingId !== null;
 
   // Red border styling for invalid inputs matching your design system
   const invalidStyle = (name) =>
     fieldErrors[name] ? { borderColor: '#dc3545' } : undefined;
 
-  const clearFieldError = (...names) =>   
+  const clearFieldError = (...names) =>
     setFieldErrors((prev) => {
       if (!names.some((n) => prev[n])) return prev;
       const next = { ...prev };
@@ -75,12 +79,41 @@ const CAddTemplates = () => {
   }, [loadTemplates]);
 
   /* ---------- PATCH status ---------- */
-  const handleToggleStatus = useCallback(async (raw, enabled) => {
-    const id = raw.templateId ?? raw.id;
-    await setTemplateStatus(id, enabled);
+  // API returns { success, templateId, nBit, message }; follow the real value it sends back
+  const handleToggleStatus = useCallback(async (raw, enabled, rowId) => {
+    const id = rowId ?? getTemplateId(raw);
+    const res = await setTemplateStatus(id, enabled);
+    const finalValue = res?.nBit ?? enabled;
+
     setTemplates((prev) =>
-      prev.map((t) => ((t.templateId ?? t.id) === id ? { ...t, isEnabled: enabled } : t))
+      prev.map((t) =>
+        String(getTemplateId(t)) === String(id) ? { ...t, isEnabled: finalValue, nBit: finalValue } : t
+      )
     );
+  }, []);
+
+  /* ---------- Edit: fill the form from the clicked table row ---------- */
+  const handleEdit = useCallback((raw) => {
+    const id = getTemplateId(raw);
+    if (id === undefined || id === null) {
+      setError(`Template id not found. Fields in the API row: ${Object.keys(raw || {}).join(', ')}`);
+      return;
+    }
+
+    setEditingId(id);
+    setFormData({
+      templateType: String(pickField(raw, 'templateType', 'type', 'templateTypeId') ?? ''),
+      mediaType: String(pickField(raw, 'sendType', 'mediaType') ?? ''),
+      templateName: String(pickField(raw, 'templateName', 'name') ?? ''),
+      message: String(pickField(raw, 'message', 'templateMessage', 'messageText') ?? ''),
+      withUserName: isTrue(pickField(raw, 'withUserName', 'isWithUserName')),
+      noOfParameters: String(pickField(raw, 'noOfParameters', 'parameterCount', 'paramCount') ?? ''),
+      selectedAdmin: String(pickField(raw, 'templateAdminId', 'adminId') ?? ''),
+    });
+    setFieldErrors({});
+    setMessage('');
+    setError('');
+    cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   // Bring form top into view whenever a global message appears
@@ -122,14 +155,16 @@ const CAddTemplates = () => {
     if (!/^\d$/.test(e.key)) e.preventDefault();
   };
 
+  // Reset (adding) or Cancel (editing): clears the form and leaves edit mode
   const handleReset = () => {
     setFormData(emptyForm);
     setFieldErrors({});
+    setEditingId(null);
     setMessage('');
     setError('');
   };
 
-  /* ---------- POST ---------- */
+  /* ---------- POST / PUT ---------- */
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
@@ -146,25 +181,34 @@ const CAddTemplates = () => {
     setFieldErrors({});
     setSubmitting(true);
 
+    const body = {
+      templateType: value.templateType,
+      sendType: value.mediaType,
+      templateName: value.templateName,
+      message: value.message,
+      withUserName: value.withUserName,
+      noOfParameters: value.noOfParameters,
+      templateAdminId: value.selectedAdmin,
+    };
+
     try {
-      await createTemplate({
-        templateType: value.templateType,
-        sendType: value.mediaType,
-        templateName: value.templateName,
-        message: value.message,
-        withUserName: value.withUserName,
-        noOfParameters: value.noOfParameters,
-        templateAdminId: value.selectedAdmin,
-      });
+      if (isEditing) {
+        await updateTemplate(editingId, body);
+        setMessage('Template updated successfully!');
+      } else {
+        await createTemplate(body);
+        setMessage('Template submitted successfully!');
+      }
 
       setFormData(emptyForm);
       setFieldErrors({});
-      setMessage('Template submitted successfully!');
+      setEditingId(null);
 
       await loadTemplates();
+      setRefreshKey((k) => k + 1); // redraw the table with the new values
     } catch (err) {
-      console.error('Add Template Error:', err, err.response?.data);
-      setError(getErrorMessage(err, 'Failed to submit template.'));
+      console.error('Save Template Error:', err, err.response?.data);
+      setError(getErrorMessage(err, isEditing ? 'Failed to update template.' : 'Failed to submit template.'));
     } finally {
       setSubmitting(false);
     }
@@ -193,8 +237,12 @@ const CAddTemplates = () => {
               <FileText className="header-icon" />
             </div>
             <div>
-              <h2 className="at-title">Add New Template</h2>
-              <p className="at-subtitle">Configure message template parameters and attributes</p>
+              <h2 className="at-title">{isEditing ? 'Edit Template' : 'Add New Template'}</h2>
+              <p className="at-subtitle">
+                {isEditing
+                  ? 'Change the details below and click Update'
+                  : 'Configure message template parameters and attributes'}
+              </p>
             </div>
           </div>
 
@@ -368,12 +416,16 @@ const CAddTemplates = () => {
                 className="at-btn-secondary"
                 disabled={submitting}
               >
-                <RotateCcw size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-                Reset
+                {isEditing ? (
+                  <X size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
+                ) : (
+                  <RotateCcw size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
+                )}
+                {isEditing ? 'Cancel' : 'Reset'}
               </button>
               <button type="submit" className="submit-btn" disabled={submitting}>
                 <Send size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} />
-                {submitting ? 'Saving...' : 'Submit'}
+                {submitting ? 'Saving...' : isEditing ? 'Update' : 'Submit'}
               </button>
             </div>
 
@@ -384,7 +436,9 @@ const CAddTemplates = () => {
       <AddTemplateTable
         templates={templates}
         loading={listLoading}
+        onEdit={handleEdit}
         onToggleStatus={handleToggleStatus}
+        refreshKey={refreshKey}
       />
     </div>
   );

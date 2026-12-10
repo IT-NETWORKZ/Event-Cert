@@ -68,6 +68,7 @@ import EventFeedback from "../components/home/eventinfo/EventFeedback"; // adjus
 import MarkAttendance from "../components/home/eventinfo/MarkAttendance";   // ✅
 import ProtectedRoute from "../routes/ProtectedRoute";
 import PaymentGateway from "../components/PaymentGateway/PaymentGateway";
+import EventSurvey from "../components/home/eventinfo/EventSurvey";
 
 function AppRoutes() {
     return (
@@ -82,6 +83,7 @@ function AppRoutes() {
             <Route path="/subscription" element={<Subscription />} />
             <Route path="/event" element={<Event />} />
             <Route path="/eventfeedback" element={<EventFeedback />} />
+            <Route path="/eventsurvey" element={<EventSurvey />} />
             <Route path="/attendance" element={<MarkAttendance />} />
             <Route path="/reset-password" element={<CResetPass />} />
             <Route path="/admin/forgot-password" element={<AForgotPassword />} />
