@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   MessagesSquare,
+  ClipboardList,
   Ticket,
   CalendarClock,
   MonitorSmartphone,
@@ -13,8 +14,10 @@ import "./AddEvent.css";
 import DataTable from "../../common/Table/DataTable";
 import EventChart from "./EventChart";
 import { makeAttendanceQrPng } from "../../../api/eventImagesStore";
+import { useAdminTokenCheck } from "../../../api/tokenCheck";
 import {
   getEvents,
+  getEventById,
   createEvent,
   updateEvent,
   setEventStatus,
@@ -224,6 +227,7 @@ const thumbStyle = { width: 56, height: 56, objectFit: "cover", borderRadius: 8,
 
 const AddEvent = () => {
   const navigate = useNavigate();
+  useAdminTokenCheck(); // no / expired admin token -> back to the home page
   const [formData, setFormData] = useState(emptyFormData);
   const [editingId, setEditingId] = useState(null);
 
@@ -615,11 +619,22 @@ const AddEvent = () => {
     }
   };
 
-  const handleEditRow = (row) => {
-    if (!row) return;
+  const handleEditRow = async (listRow) => {
+    if (!listRow) return;
     setMessage("");
     setError("");
-    setEditingId(row.id);
+    setEditingId(listRow.id);
+
+    // GET api/admin/events/{id}: use the latest saved details (the list row is the fallback)
+    let row = listRow;
+    try {
+      const detail = await getEventById(listRow.id);
+      if (detail && typeof detail === "object") row = { ...listRow, ...normalizeEvent(detail) };
+    } catch (err) {
+      console.error("Load Event Error:", err);
+      setError(getErrorMessage(err, "Could not load the latest event details. Showing the saved list data."));
+    }
+
     setFormData({
       ...emptyFormData,
       duration: row.duration,
@@ -1100,17 +1115,31 @@ const AddEvent = () => {
 
       {/* ===== FLOATING FEEDBACK ICON -> admin feedback management ===== */}
       {createPortal(
-        <button
-          type="button"
-          className="ae-fab"
-          onClick={() => navigate("/admin/event-feedback")}
-          title="Event Feedback"
-          aria-label="Open event feedback management"
-        >
-          <span className="ae-fab-pulse" aria-hidden="true"></span>
-          <MessagesSquare size={26} color="#ffffff" />
-          <span className="ae-fab-tip">Event Feedback</span>
-        </button>,
+        <>
+          <button
+            type="button"
+            className="ae-fab"
+            onClick={() => navigate("/admin/event-feedback")}
+            title="Event Feedback"
+            aria-label="Open event feedback management"
+          >
+            <span className="ae-fab-pulse" aria-hidden="true"></span>
+            <MessagesSquare size={26} color="#ffffff" />
+            <span className="ae-fab-tip">Event Feedback</span>
+          </button>
+
+          <button
+            type="button"
+            className="ae-fab ae-fab-survey"
+            onClick={() => navigate("/admin/survey-feedback")}
+            title="Survey Feedback"
+            aria-label="Open survey feedback"
+          >
+            <span className="ae-fab-pulse" aria-hidden="true"></span>
+            <ClipboardList size={26} color="#ffffff" />
+            <span className="ae-fab-tip">Survey Feedback</span>
+          </button>
+        </>,
         document.body
       )}
     </div>

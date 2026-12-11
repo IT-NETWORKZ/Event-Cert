@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import DataTable from "../../common/Table/DataTable";
 import { submitEventRegistration, parseRegistrationError } from "../../../api/eventService";
+import { getPublicEventById, formatPublicEvent } from "../../../api/adminService";
 import { validateProfileFile, validateRegistration } from "../../../validations/eventRegistrationSchemas";
 import { getAttendanceQr, getEventImages } from "../../../api/eventImagesStore";
 
@@ -403,7 +404,23 @@ const Event = () => {
   const location = useLocation();
   const [params] = useSearchParams();
 
-  const event = useMemo(() => buildEvent(location.state?.event), [location.state]);
+  // opened from the events list -> router state; opened directly / after a refresh -> GET api/home/events/{nID}
+  const [loadedEvent, setLoadedEvent] = useState(null);
+  const event = useMemo(() => buildEvent(location.state?.event ?? loadedEvent), [location.state, loadedEvent]);
+
+  const nID = params.get("nID");
+  useEffect(() => {
+    if (location.state?.event || !nID) return undefined;
+    let cancelled = false;
+    getPublicEventById(nID)
+      .then((ev) => {
+        if (!cancelled && ev) setLoadedEvent(formatPublicEvent(ev));
+      })
+      .catch((err) => console.error("Load Event Error:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [location.state, nID]);
   const qrSrc = useMemo(() => makeQr(event.id + 3), [event.id]);
 
   // gallery

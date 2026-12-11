@@ -214,3 +214,76 @@ export const getAdminAttendanceReport = async ({ eventId, date }) => {
   const { data } = await api.get("/admin/attendance/report", { params: { eventId, date } });
   return data?.data ?? data;
 };
+
+/* ==========================================================================
+   EVENT SURVEY (public, no token)
+   A. GET  /api/home/survey/events
+   B. POST /api/home/survey/submit
+        { eventId, fullName, email, mobile, q1OverallRating, q2ContentRating,
+          q3HearAboutEvent, q4EventDuration, q5FutureEvents }
+   Errors: use parseAttendanceError(err) -> { message, status }
+   ========================================================================== */
+
+// Exact values the API stores / counts in the analytics summary
+export const SURVEY_OPTIONS = {
+  hearAbout: ["Social Media", "Friend / Colleague", "Email", "Other"],
+  duration: ["Too Short", "Just Right", "Too Long"],
+  future: ["Definitely", "Maybe", "No"],
+};
+
+// Events that accept a survey. Tolerates [..] or { events | data: [..] }
+export const getSurveyEvents = async () => {
+  const { data } = await api.get("/home/survey/events");
+  return Array.isArray(data) ? data : data?.events ?? data?.data ?? [];
+};
+
+export const submitSurvey = async ({ eventId, fullName, email, mobile, q1, q2, q3, q4, q5 }) => {
+  const { data } = await api.post("/home/survey/submit", {
+    eventId: Number(eventId),
+    fullName: fullName.trim(),
+    email: email.trim(),
+    mobile,
+    q1OverallRating: q1,
+    q2ContentRating: q2,
+    q3HearAboutEvent: q3,
+    q4EventDuration: q4,
+    q5FutureEvents: q5,
+  });
+  return data;
+};
+
+/* ==========================================================================
+   EVENT FEEDBACK (public) - Give Feedback / View Feedback tabs
+   !! These two endpoints were NOT in the API notes. Change the two paths
+   !! below to your real ones; nothing else in the page needs to change.
+   GET  /api/home/events/{id}/feedback   -> [ { feedbackId, fullName, feedback, createdAt } ]
+                                            (or { feedbacks | data: [...] }) approved only
+   POST /api/home/events/{id}/feedback   { fullName, email, mobile, feedback }
+   ========================================================================== */
+export const getEventFeedbacks = async (eventId) => {
+  const { data } = await api.get(`/home/events/${eventId}/feedback`);
+  return Array.isArray(data) ? data : data?.feedbacks ?? data?.data ?? [];
+};
+
+export const submitEventFeedback = async ({ eventId, fullName, email, mobile, feedback }) => {
+  const { data } = await api.post(`/home/events/${eventId}/feedback`, {
+    eventId: Number(eventId),
+    fullName: fullName.trim(),
+    email: email.trim(),
+    mobile: mobile || "",
+    feedback: feedback.trim(),
+  });
+  return data;
+};
+
+/* ==========================================================================
+   ADMIN SURVEY FEEDBACK (needs the admin JWT - axiosClient adds it)
+   C. GET /api/admin/survey-feedback?page=1&pageSize=10
+   D. GET /api/admin/events/{eventId}/survey-feedback?page=1&pageSize=10
+   Returns the raw response; the page reads rows / total from it.
+   ========================================================================== */
+export const getAdminSurveyFeedback = async ({ eventId, page = 1, pageSize = 100 } = {}) => {
+  const url = eventId ? `/admin/events/${eventId}/survey-feedback` : "/admin/survey-feedback";
+  const { data } = await api.get(url, { params: { page, pageSize } });
+  return data;
+};

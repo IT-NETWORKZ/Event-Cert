@@ -1,136 +1,179 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { RefreshCw, Star, CheckCircle2, ArrowLeft, Loader2, User, Phone, Mail, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Hash,
+  Heart,
+  Hourglass,
+  Loader2,
+  Mail,
+  MessagesSquare,
+  MinusCircle,
+  MoreHorizontal,
+  Phone,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Smile,
+  Star,
+  User,
+  Users,
+} from "lucide-react";
+import {
+  getSurveyEvents,
+  submitSurvey,
+  parseAttendanceError,
+  SURVEY_OPTIONS,
+} from "../../../api/eventService"; // adjust the path to match your folder
 import "./EventSurvey.css";
 
-/* ====== CONFIG: change to your API ====== */
-const API_BASE = import.meta.env?.VITE_API_BASE || "/api";
-const QUESTIONS_URL = (nID) => `${API_BASE}/EventFeedback/GetQuestions?nID=${encodeURIComponent(nID)}`;
-const SUBMIT_URL = `${API_BASE}/EventFeedback/SubmitFeedback`;
+/* ==========================================================================
+   EVENT SURVEY  (public)   route: /EventSurvey?nID=5
+   Step 1 details  ->  Step 2 five questions  ->  Step 3 thank you
+   POST /api/home/survey/submit  (no token)
+   ========================================================================== */
 
-/* Fallback questions if API is not ready.
-   type: rating | choice | yesno | text */
-const FALLBACK_QUESTIONS = [
-  { id: 1, type: "rating", text: "How would you rate the event overall?", required: true },
-  { id: 2, type: "choice", text: "How did you hear about this event?", options: ["Social media", "Friend / colleague", "Email", "WhatsApp", "Other"], required: true },
-  { id: 3, type: "yesno", text: "Was the event content useful to you?", required: true },
-  { id: 4, type: "rating", text: "How was the venue and organisation?", required: false },
-  { id: 5, type: "text", text: "Any suggestions to improve our next event?", required: false },
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MOBILE_RE = /^[6-9]\d{9}$/;
+const RATE_TEXT = ["Tap a star", "Poor", "Fair", "Good", "Very good", "Excellent"];
+
+// icon for each option label (the label itself is what the API stores)
+const OPTION_ICON = {
+  "Social Media": Hash,
+  "Friend / Colleague": Users,
+  Email: Mail,
+  Other: MoreHorizontal,
+  "Too Short": Clock,
+  "Just Right": CheckCircle2,
+  "Too Long": Hourglass,
+  Definitely: Heart,
+  Maybe: Smile,
+  No: MinusCircle,
+};
+
+const STEPS = [
+  { n: 1, title: "Your Details", sub: "Tell us who you are" },
+  { n: 2, title: "Feedback", sub: "Answer 5 quick questions" },
+  { n: 3, title: "Done", sub: "Thank you!" },
 ];
 
-/* ---------- Captcha ---------- */
-const CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-const makeCode = (n = 5) => Array.from({ length: n }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join("");
+const newSum = () => {
+  const a = 1 + Math.floor(Math.random() * 9);
+  const b = 1 + Math.floor(Math.random() * 9);
+  return { a, b };
+};
 
-function Captcha({ code, onRefresh }) {
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height;
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#eef2f7";
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < 6; i++) {
-      ctx.strokeStyle = `rgba(${Math.random() * 120 + 40},${Math.random() * 120 + 40},${Math.random() * 120 + 80},.55)`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(Math.random() * w, Math.random() * h);
-      ctx.bezierCurveTo(Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h, Math.random() * w, Math.random() * h);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 40; i++) {
-      ctx.fillStyle = `rgba(30,41,59,${Math.random() * 0.25})`;
-      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-    }
-
-    const step = w / (code.length + 1);
-    [...code].forEach((ch, i) => {
-      ctx.save();
-      ctx.translate(step * (i + 1), h / 2 + (Math.random() * 8 - 4));
-      ctx.rotate((Math.random() - 0.5) * 0.55);
-      ctx.font = `700 ${26 + Math.random() * 6}px Georgia, serif`;
-      ctx.fillStyle = ["#0f766e", "#1e3a8a", "#9a3412", "#4c1d95"][i % 4];
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(ch, 0, 0);
-      ctx.restore();
-    });
-  }, [code]);
-
-  return (
-    <div className="evs-captcha">
-      <canvas ref={ref} width={190} height={56} aria-label="Captcha image" />
-      <button type="button" className="evs-icon-btn" onClick={onRefresh} title="Get a new code" aria-label="Refresh captcha">
-        <RefreshCw size={18} />
-      </button>
-    </div>
-  );
-}
-
-/* ---------- Question renderers ---------- */
-function RatingInput({ value, onChange }) {
+/* ---------- small pieces ---------- */
+function StarRating({ value, onChange, label }) {
   const [hover, setHover] = useState(0);
+  const shown = hover || value;
   return (
-    <div className="evs-rating" role="radiogroup">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          role="radio"
-          aria-checked={value === n}
-          aria-label={`${n} star${n > 1 ? "s" : ""}`}
-          className={`evs-star ${(hover || value) >= n ? "on" : ""}`}
-          onMouseEnter={() => setHover(n)}
-          onMouseLeave={() => setHover(0)}
-          onClick={() => onChange(n)}
-        >
-          <Star size={32} fill={(hover || value) >= n ? "currentColor" : "none"} />
-        </button>
-      ))}
+    <div className="evs-rate">
+      <div className="evs-stars" role="radiogroup" aria-label={label} onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            aria-label={`${n} star${n > 1 ? "s" : ""}`}
+            className={`evs-star ${shown >= n ? "on" : ""}`}
+            onMouseEnter={() => setHover(n)}
+            onClick={() => onChange(n)}
+          >
+            <Star size={30} fill={shown >= n ? "currentColor" : "none"} />
+          </button>
+        ))}
+      </div>
+      <span className={`evs-rate-tip ${shown ? "set" : ""}`}>{RATE_TEXT[shown]}</span>
     </div>
   );
 }
 
-function ChoiceInput({ options, value, onChange }) {
+function OptionList({ options, value, onChange, name }) {
   return (
-    <div className="evs-options">
-      {options.map((o) => (
-        <label key={o} className={`evs-option ${value === o ? "sel" : ""}`}>
-          <input type="radio" checked={value === o} onChange={() => onChange(o)} />
-          <span className="evs-radio-dot" />
-          <span>{o}</span>
-        </label>
-      ))}
+    <div className="evs-opts" role="radiogroup" aria-label={name}>
+      {options.map((o) => {
+        const Icon = OPTION_ICON[o] || Check;
+        const sel = value === o;
+        return (
+          <button
+            key={o}
+            type="button"
+            role="radio"
+            aria-checked={sel}
+            className={`evs-opt ${sel ? "sel" : ""}`}
+            onClick={() => onChange(o)}
+          >
+            <span className="evs-opt-ico"><Icon size={15} /></span>
+            <span className="evs-opt-txt">{o}</span>
+            {sel && <Check size={15} className="evs-opt-tick" />}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-/* ---------- Main component ---------- */
+function Field({ id, label, icon: Icon, error, prefix, children }) {
+  return (
+    <div className={`evs-field ${error ? "err" : ""}`}>
+      <label htmlFor={id}>{label} <em>*</em></label>
+      <div className="evs-input">
+        <Icon size={16} />
+        {prefix && <span className="evs-prefix">{prefix}</span>}
+        {children}
+      </div>
+      {error && <small>{error}</small>}
+    </div>
+  );
+}
+
+/* ---------- page ---------- */
 export default function EventSurvey() {
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
-  const eventKey = params.get("nID") || "";
-  const eventTitle = location.state?.eventTitle || "this event";
 
-  const [step, setStep] = useState(1); // 1 = details, 2 = questions, 3 = done
-  const [form, setForm] = useState({ name: "", phone: "", email: "", captcha: "" });
+  const eventId = params.get("nID") || params.get("eventId") || "";
+  const validEvent = !!eventId && Number(eventId) > 0;
+
+  const [eventTitle, setEventTitle] = useState(location.state?.eventTitle || "");
+  const [step, setStep] = useState(1);
+  const [form, setForm] = useState({ name: "", email: "", mobile: "", captcha: "" });
   const [errors, setErrors] = useState({});
-  const [code, setCode] = useState(makeCode());
+  const [sum, setSum] = useState(newSum);
 
-  const [questions, setQuestions] = useState([]);
-  const [answers, setAnswers] = useState({});
-  const [qErrors, setQErrors] = useState({});
-  const [loadingQ, setLoadingQ] = useState(false);
+  const [q, setQ] = useState({ q1: 0, q2: 0, q3: "", q4: "", q5: "" });
+  const [showMissing, setShowMissing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // title is display only - load it when the page was opened directly
+  useEffect(() => {
+    if (eventTitle || !validEvent) return;
+    let off = false;
+    getSurveyEvents()
+      .then((list) => {
+        const hit = list.find((e) => String(e?.eventId ?? e?.id) === String(eventId));
+        const t = hit?.eventName ?? hit?.title ?? hit?.eventTitle;
+        if (!off && t) setEventTitle(t);
+      })
+      .catch(() => {});
+    return () => { off = true; };
+  }, [eventId, eventTitle, validEvent]);
+
   const refreshCaptcha = useCallback(() => {
-    setCode(makeCode());
+    setSum(newSum());
     setForm((f) => ({ ...f, captcha: "" }));
   }, []);
 
@@ -139,207 +182,247 @@ export default function EventSurvey() {
     setErrors((e) => ({ ...e, [k]: "" }));
   };
 
-  /* ----- Step 1 validation ----- */
-  const validateDetails = () => {
+  const goStep = (n) => {
+    setStep(n);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleContinue = (ev) => {
+    ev.preventDefault();
     const e = {};
-    if (!form.name.trim() || form.name.trim().length < 2) e.name = "Enter your full name.";
-    if (!/^[6-9]\d{9}$/.test(form.phone)) e.phone = "Enter a valid 10-digit mobile number.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) e.email = "Enter a valid email address.";
-    if (form.captcha !== code) e.captcha = "Code does not match. Try again.";
+    if (form.name.trim().length < 2) e.name = "Enter your full name.";
+    if (!EMAIL_RE.test(form.email.trim())) e.email = "Enter a valid email address.";
+    if (!MOBILE_RE.test(form.mobile)) e.mobile = "Enter a valid 10-digit mobile number.";
+    if (Number(form.captcha) !== sum.a + sum.b) e.captcha = "Wrong answer. Try again.";
     setErrors(e);
     if (e.captcha) refreshCaptcha();
-    return Object.keys(e).length === 0;
+    if (Object.keys(e).length === 0) goStep(2);
   };
 
-  const loadQuestions = async () => {
-    setLoadingQ(true);
-    try {
-      const res = await fetch(QUESTIONS_URL(eventKey));
-      if (!res.ok) throw new Error("bad response");
-      const data = await res.json();
-      setQuestions(Array.isArray(data) && data.length ? data : FALLBACK_QUESTIONS);
-    } catch {
-      setQuestions(FALLBACK_QUESTIONS);
-    } finally {
-      setLoadingQ(false);
-    }
-  };
+  const answered = useMemo(
+    () => [q.q1, q.q2, q.q3, q.q4, q.q5].filter(Boolean).length,
+    [q]
+  );
 
-  const handleContinue = async (ev) => {
-    ev.preventDefault();
-    if (!validateDetails()) return;
-    setStep(2);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    await loadQuestions();
-  };
-
-  /* ----- Step 2 submit ----- */
-  const setAnswer = (id, v) => {
-    setAnswers((a) => ({ ...a, [id]: v }));
-    setQErrors((e) => ({ ...e, [id]: false }));
-  };
-
-  const handleSubmit = async (ev) => {
-    ev.preventDefault();
-    const e = {};
-    questions.forEach((q) => {
-      const v = answers[q.id];
-      if (q.required && (v === undefined || v === "" || v === null)) e[q.id] = true;
-    });
-    setQErrors(e);
-    if (Object.keys(e).length) {
-      const first = document.querySelector(".evs-q.err");
-      first?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const handleSubmit = async () => {
+    if (answered < 5) {
+      setShowMissing(true);
+      document.querySelector(".evs-q.miss")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-
     setSubmitting(true);
     setSubmitError("");
     try {
-      const payload = {
-        eventKey,
-        name: form.name.trim(),
-        phone: form.phone,
-        email: form.email.trim(),
-        answers: questions.map((q) => ({ questionId: q.id, answer: answers[q.id] ?? "" })),
-      };
-      const res = await fetch(SUBMIT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      await submitSurvey({
+        eventId,
+        fullName: form.name,
+        email: form.email,
+        mobile: form.mobile,
+        ...q,
       });
-      if (!res.ok) throw new Error("submit failed");
-      setStep(3);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch {
-      setSubmitError("We could not save your feedback. Check your connection and try again.");
+      goStep(3);
+    } catch (err) {
+      setSubmitError(parseAttendanceError(err).message);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const answered = questions.filter((q) => answers[q.id] !== undefined && answers[q.id] !== "").length;
-  const progress = questions.length ? Math.round((answered / questions.length) * 100) : 0;
+  const missing = (k) => showMissing && !q[k];
+  const setQv = (k, v) => setQ((s) => ({ ...s, [k]: v }));
+  const firstName = form.name.trim().split(" ")[0];
 
   return (
-    <div className="evs-page">
-      <div className="evs-shell">
-        <header className="evs-head">
+    <section className="evs-page">
+      <div className={`evs-shell step${step}`}>
+        {/* ===== SIDE PANEL ===== */}
+        <aside className="evs-side">
           {step !== 3 && (
-            <button type="button" className="evs-back" onClick={() => (step === 2 ? setStep(1) : navigate(-1))}>
-              <ArrowLeft size={18} /> Back
+            <button type="button" className="evs-back" onClick={() => navigate(-1)}>
+              <ArrowLeft size={15} /> Back to Event
             </button>
           )}
-          <h1>Event feedback</h1>
-          <p>Tell us how {eventTitle} went. It takes about two minutes.</p>
 
-          {step !== 3 && (
-            <ol className="evs-steps" aria-label="Progress">
-              <li className={step >= 1 ? "on" : ""}>Your details</li>
-              <li className={step >= 2 ? "on" : ""}>Questions</li>
-            </ol>
+          <div className="evs-brand">
+            <span className="evs-brand-ico"><MessagesSquare size={22} /></span>
+            <div>
+              <small>Your voice matters</small>
+              <h1>Event Survey</h1>
+            </div>
+          </div>
+
+          <div className="evs-for">
+            <small>Survey for</small>
+            <b>{eventTitle || "this event"}</b>
+          </div>
+
+          <ol className="evs-steps" aria-label="Progress">
+            {STEPS.map((s) => {
+              const state = step === s.n ? "current" : step > s.n ? "done" : "";
+              const Icon = s.n === 1 ? User : s.n === 2 ? Star : Check;
+              return (
+                <li key={s.n} className={state}>
+                  <span className="evs-dot">{step > s.n ? <Check size={16} /> : <Icon size={16} />}</span>
+                  <span className="evs-step-txt">
+                    <b>{s.title}</b>
+                    <small>{s.sub}</small>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <p className="evs-note">
+            <ShieldCheck size={16} />
+            <span>Takes less than a minute. Your responses are kept confidential.</span>
+          </p>
+        </aside>
+
+        {/* ===== MAIN PANEL ===== */}
+        <main className="evs-main">
+          {!validEvent && (
+            <div className="evs-state">
+              <AlertCircle size={44} />
+              <h2>Survey link is not valid</h2>
+              <p>Please open the survey from the event page.</p>
+              <button type="button" className="evs-btn" onClick={() => navigate(-1)}>
+                <ArrowLeft size={16} /> Back to Event
+              </button>
+            </div>
           )}
-        </header>
 
-        {/* ===== STEP 1 ===== */}
-        {step === 1 && (
-          <form className="evs-card" onSubmit={handleContinue} noValidate>
-            <div className={`evs-field ${errors.name ? "err" : ""}`}>
-              <label htmlFor="evs-name">Full name</label>
-              <div className="evs-input">
-                <User size={18} />
-                <input id="evs-name" type="text" value={form.name} autoComplete="name" placeholder="Your name"
-                  onChange={(e) => setField("name", e.target.value)} />
+          {/* ----- STEP 1 ----- */}
+          {validEvent && step === 1 && (
+            <form onSubmit={handleContinue} noValidate className="evs-form">
+              <header className="evs-head">
+                <h2>Let’s get to know you</h2>
+                <p>Please share your details before starting the survey.</p>
+              </header>
+
+              <div className="evs-grid2">
+                <Field id="evs-name" label="Full Name" icon={User} error={errors.name}>
+                  <input id="evs-name" type="text" value={form.name} maxLength={100} autoComplete="name"
+                    placeholder="Enter your full name" onChange={(e) => setField("name", e.target.value)} />
+                </Field>
+
+                <Field id="evs-email" label="Email Address" icon={Mail} error={errors.email}>
+                  <input id="evs-email" type="email" value={form.email} maxLength={150} autoComplete="email"
+                    placeholder="example@email.com" onChange={(e) => setField("email", e.target.value)} />
+                </Field>
+
+                <Field id="evs-mobile" label="Mobile Number" icon={Phone} error={errors.mobile}>
+                  <input id="evs-mobile" type="tel" inputMode="numeric" maxLength={10} value={form.mobile}
+                    autoComplete="tel-national" placeholder="10-digit mobile number"
+                    onChange={(e) => setField("mobile", e.target.value.replace(/\D/g, ""))} />
+                </Field>
+
+                <div className={`evs-field ${errors.captcha ? "err" : ""}`}>
+                  <label htmlFor="evs-captcha">Security Verification <em>*</em></label>
+                  <div className="evs-captcha">
+                    <span className="evs-sum" aria-label={`${sum.a} plus ${sum.b}`}>{sum.a} + {sum.b} = ?</span>
+                    <input id="evs-captcha" type="text" inputMode="numeric" maxLength={2} value={form.captcha}
+                      autoComplete="off" placeholder="Answer"
+                      onChange={(e) => setField("captcha", e.target.value.replace(/\D/g, ""))} />
+                    <button type="button" className="evs-refresh" onClick={refreshCaptcha}
+                      title="New question" aria-label="New security question">
+                      <RefreshCw size={16} />
+                    </button>
+                  </div>
+                  {errors.captcha && <small>{errors.captcha}</small>}
+                </div>
               </div>
-              {errors.name && <small>{errors.name}</small>}
-            </div>
 
-            <div className={`evs-field ${errors.phone ? "err" : ""}`}>
-              <label htmlFor="evs-phone">Mobile number</label>
-              <div className="evs-input">
-                <Phone size={18} />
-                <span className="evs-prefix">+91</span>
-                <input id="evs-phone" type="tel" inputMode="numeric" maxLength={10} value={form.phone} autoComplete="tel-national"
-                  placeholder="10-digit number" onChange={(e) => setField("phone", e.target.value.replace(/\D/g, ""))} />
+              <p className="evs-privacy">
+                <ShieldCheck size={15} />
+                Your information will only be used for event feedback purposes.
+              </p>
+
+              <div className="evs-actions end">
+                <button type="submit" className="evs-btn">
+                  Continue to Survey <ArrowRight size={16} />
+                </button>
               </div>
-              {errors.phone && <small>{errors.phone}</small>}
-            </div>
+            </form>
+          )}
 
-            <div className={`evs-field ${errors.email ? "err" : ""}`}>
-              <label htmlFor="evs-email">Email</label>
-              <div className="evs-input">
-                <Mail size={18} />
-                <input id="evs-email" type="email" value={form.email} autoComplete="email" placeholder="you@example.com"
-                  onChange={(e) => setField("email", e.target.value)} />
-              </div>
-              {errors.email && <small>{errors.email}</small>}
-            </div>
+          {/* ----- STEP 2 ----- */}
+          {validEvent && step === 2 && (
+            <div className="evs-form">
+              <header className="evs-head row">
+                <div>
+                  <h2>Share your experience</h2>
+                  <p>Your honest feedback makes every event better.</p>
+                </div>
+                <div className="evs-prog" aria-label={`${answered} of 5 answered`}>
+                  <b>{answered} / 5 answered</b>
+                  <span><i style={{ width: `${answered * 20}%` }} /></span>
+                </div>
+              </header>
 
-            <div className={`evs-field ${errors.captcha ? "err" : ""}`}>
-              <label htmlFor="evs-captcha">Type the code shown</label>
-              <Captcha code={code} onRefresh={refreshCaptcha} />
-              <div className="evs-input">
-                <ShieldCheck size={18} />
-                <input id="evs-captcha" type="text" value={form.captcha} autoComplete="off" placeholder="Enter code"
-                  onChange={(e) => setField("captcha", e.target.value)} />
-              </div>
-              {errors.captcha && <small>{errors.captcha}</small>}
-            </div>
-
-            <button type="submit" className="evs-btn">Continue to questions</button>
-          </form>
-        )}
-
-        {/* ===== STEP 2 ===== */}
-        {step === 2 && (
-          <form className="evs-card" onSubmit={handleSubmit} noValidate>
-            {loadingQ ? (
-              <div className="evs-loading"><Loader2 size={28} className="spin" /> Loading questions…</div>
-            ) : (
-              <>
-                <div className="evs-progress" aria-label={`${progress}% answered`}>
-                  <span style={{ width: `${progress}%` }} />
+              <div className="evs-qgrid">
+                <div className={`evs-q r3 ${missing("q1") ? "miss" : ""}`}>
+                  <h3><span>01</span>How would you rate the overall event?</h3>
+                  <StarRating value={q.q1} onChange={(v) => setQv("q1", v)} label="Overall event rating" />
                 </div>
 
-                {questions.map((q, i) => (
-                  <div key={q.id} className={`evs-q ${qErrors[q.id] ? "err" : ""}`}>
-                    <div className="evs-q-text">
-                      <b>{i + 1}.</b> {q.text}
-                      {q.required && <em title="Required"> *</em>}
-                    </div>
+                <div className={`evs-q r3 ${missing("q2") ? "miss" : ""}`}>
+                  <h3><span>02</span>How was the quality of the content?</h3>
+                  <StarRating value={q.q2} onChange={(v) => setQv("q2", v)} label="Content quality rating" />
+                </div>
 
-                    {q.type === "rating" && <RatingInput value={answers[q.id] || 0} onChange={(v) => setAnswer(q.id, v)} />}
-                    {q.type === "choice" && <ChoiceInput options={q.options || []} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)} />}
-                    {q.type === "yesno" && <ChoiceInput options={["Yes", "No"]} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)} />}
-                    {q.type === "text" && (
-                      <textarea rows={4} value={answers[q.id] || ""} placeholder="Type your answer"
-                        onChange={(e) => setAnswer(q.id, e.target.value)} />
-                    )}
+                <div className={`evs-q r2 ${missing("q3") ? "miss" : ""}`}>
+                  <h3><span>03</span>How did you hear about this event?</h3>
+                  <OptionList name="How did you hear" options={SURVEY_OPTIONS.hearAbout} value={q.q3} onChange={(v) => setQv("q3", v)} />
+                </div>
 
-                    {qErrors[q.id] && <small className="evs-q-err">Please answer this question.</small>}
-                  </div>
-                ))}
+                <div className={`evs-q r2 ${missing("q4") ? "miss" : ""}`}>
+                  <h3><span>04</span>Was the event duration suitable?</h3>
+                  <OptionList name="Event duration" options={SURVEY_OPTIONS.duration} value={q.q4} onChange={(v) => setQv("q4", v)} />
+                </div>
 
-                {submitError && <div className="evs-alert">{submitError}</div>}
+                <div className={`evs-q r2 ${missing("q5") ? "miss" : ""}`}>
+                  <h3><span>05</span>Would you attend our future events?</h3>
+                  <OptionList name="Future events" options={SURVEY_OPTIONS.future} value={q.q5} onChange={(v) => setQv("q5", v)} />
+                </div>
+              </div>
 
-                <button type="submit" className="evs-btn" disabled={submitting}>
-                  {submitting ? (<><Loader2 size={18} className="spin" /> Sending…</>) : "Submit feedback"}
+              {showMissing && answered < 5 && (
+                <div className="evs-alert" role="alert">
+                  <AlertCircle size={16} /> Please answer all 5 questions to submit.
+                </div>
+              )}
+              {submitError && (
+                <div className="evs-alert" role="alert">
+                  <AlertCircle size={16} /> {submitError}
+                </div>
+              )}
+
+              <div className="evs-actions">
+                <button type="button" className="evs-btn ghost" onClick={() => goStep(1)} disabled={submitting}>
+                  <ArrowLeft size={16} /> Back
                 </button>
-              </>
-            )}
-          </form>
-        )}
+                <button type="button" className="evs-btn" onClick={handleSubmit} disabled={submitting}>
+                  {submitting
+                    ? (<><Loader2 size={16} className="spin" /> Sending…</>)
+                    : (<>Submit Feedback <Send size={15} /></>)}
+                </button>
+              </div>
+            </div>
+          )}
 
-        {/* ===== STEP 3 ===== */}
-        {step === 3 && (
-          <div className="evs-card evs-done">
-            <CheckCircle2 size={64} />
-            <h2>Thank you, {form.name.trim().split(" ")[0]}</h2>
-            <p>Your feedback has been recorded.</p>
-            <button type="button" className="evs-btn" onClick={() => navigate(-1)}>Back to event</button>
-          </div>
-        )}
+          {/* ----- STEP 3 ----- */}
+          {validEvent && step === 3 && (
+            <div className="evs-state ok">
+              <span className="evs-ok-ico"><CheckCircle2 size={46} /></span>
+              <h2>Thank you, {firstName}!</h2>
+              <p>Your feedback has been recorded. We appreciate the time you took to share your experience.</p>
+              <button type="button" className="evs-btn" onClick={() => navigate(-1)}>
+                <ArrowLeft size={16} /> Back to Event
+              </button>
+            </div>
+          )}
+        </main>
       </div>
-    </div>
+    </section>
   );
 }

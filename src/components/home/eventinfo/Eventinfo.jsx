@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "./eventinfo.css";
 import { Search, Calendar, MapPin, ArrowRight, QrCode } from "lucide-react";
-import { getHomeEvents } from "../../../api/adminService";
+import { getHomeEvents, formatPublicEvent } from "../../../api/adminService";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const MONTHS_LONG = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -46,19 +46,7 @@ function Eventinfo() {
 
   // Click on an event -> Event registration page (/event)
   const openEvent = (ev) => {
-    const formattedEvent = {
-      id: ev.eventId,
-      title: ev.eventTitle,
-      date: ev.eventStartDate,
-      location: `${ev.venue}, ${ev.city}, ${ev.state}`,
-      state: ev.state,
-      city: ev.city,
-      description: ev.aboutEvent,
-      contactNo: ev.contactNo || ev.contactNumber || ev.contact || "",
-      entry: ev.entryFee,
-      image: ev.image1 ? `https://localhost:7151${ev.image1}` : "",
-      qr: ev.qrCodeUrl ? `https://localhost:7151${ev.qrCodeUrl}` : "",
-    };
+    const formattedEvent = formatPublicEvent(ev); // image urls come from the axios base url (no hard-coded localhost)
     navigate(`/event?nID=${ev.eventId}`, { state: { event: formattedEvent } });
   };
 
