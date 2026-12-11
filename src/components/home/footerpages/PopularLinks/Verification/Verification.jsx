@@ -12,8 +12,9 @@ import {
   CalendarDays,
   Fingerprint,
   Images,
+  FileText,
 } from "lucide-react";
-import { searchVerification } from "./verificationData";
+import { searchVerification, verificationError } from "./verificationData";
 import "./Verification.css";
 
 import Navbar from "../../../../common/navbar/Navbar";
@@ -35,6 +36,7 @@ export default function Verification() {
 
   const current = results && results.length ? results[idx] : null;
   const images = current ? current.images : [];
+  const files = current ? current.files || [] : []; // PDFs
 
   const handleSearch = async (e) => {
     e?.preventDefault();
@@ -44,11 +46,17 @@ export default function Verification() {
     }
     setError("");
     setLoading(true);
-    const data = await searchVerification({ name, id: vid });
-    setResults(data);
-    setIdx(0);
-    setLightbox(-1);
-    setLoading(false);
+    try {
+      const data = await searchVerification({ name, id: vid });
+      setResults(data);
+      setIdx(0);
+      setLightbox(-1);
+    } catch (err) {
+      console.error(err);
+      setError(verificationError(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const prevProfile = () => setIdx((i) => (i - 1 + results.length) % results.length);
@@ -200,12 +208,12 @@ export default function Verification() {
           </section>
 
           {/* ============ GALLERY (full width: verify card -> profile card) ============ */}
-          {current && (
+          {current && (images.length > 0 || files.length > 0) && (
             <div className="vf-gallery-box">
               <h3 className="vf-gallery-title">
                 <Images size={20} /> Certificates &amp; Gallery
               </h3>
-              <div className={`vf-gallery ${images.length === 1 ? "vf-gallery-single" : ""}`}>
+              <div className="vf-gallery">
                 {images.map((src, i) => (
                   <button
                     key={`${current.id}-${i}`}
@@ -214,6 +222,12 @@ export default function Verification() {
                   >
                     <img src={src} alt={`${current.name} ${i + 1}`} />
                   </button>
+                ))}
+                {files.map((href, i) => (
+                  <a key={`pdf-${i}`} className="vf-thumb vf-pdf" href={href} target="_blank" rel="noreferrer">
+                    <FileText size={38} />
+                    <span>PDF {files.length > 1 ? i + 1 : ""}</span>
+                  </a>
                 ))}
               </div>
             </div>
