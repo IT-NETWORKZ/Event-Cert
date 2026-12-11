@@ -16,7 +16,7 @@ export const storage = {
       localStorage.setItem(k, String(v));
     } catch {
       /* ignore */
-    }
+    } 
   },
   removeItem: (k) => {
     try {
@@ -35,9 +35,18 @@ try {
 }
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "https://localhost:7151/api",
+  // baseURL: "https://eventcert.com/api",
+  baseURL: "https://localhost:7151",
   withCredentials: true,
 });
+
+
+// Separate LIVE image path
+export const IMAGE_BASE_URL = (
+  import.meta.env.VITE_IMAGE_BASE_URL ||
+  "http://eventcert.com/home/rimg"
+).replace(/\/$/, "");
+
 
 export const tokenStore = {
   get access() {
@@ -137,4 +146,3 @@ api.interceptors.response.use(
 );
 
 export default api;
-

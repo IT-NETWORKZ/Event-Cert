@@ -15,6 +15,7 @@ import {
   FaAlignRight,
   FaMinus,
   FaPlus,
+  FaExpandArrowsAlt,
 } from "react-icons/fa";
 import {
   MdVerticalAlignTop,
@@ -23,6 +24,7 @@ import {
 } from "react-icons/md";
 import { fabric } from "fabric";
 import { useCanvas } from "../../../context/CanvasContext";
+import { resetImageSize } from "./resetImageSize";
 import "../../../css/CanvasToolbar.css";
 
 // Insert your Google Fonts Developer API Key here to pull hundreds of live fonts!
@@ -86,10 +88,18 @@ const CanvasToolbar = () => {
     canvas,
     past,
     future,
-    setPast,
-    setFuture,
-    saveState,
+    activePage,
+    setCanvasSize,
+    setPages,
   } = useCanvas();
+
+  const handleResetImageSize = () => {
+    const done = resetImageSize({ canvas, setCanvasSize, setPages, activePage });
+    if (!done) window.alert("Add an image first (Upload Design, Invitation, Greeting, Certificate or Recent).");
+  };
+
+  // history is handled inside FabricCanvas; these just talk to it
+  const saveState = (c) => (c || canvas)?.__history?.save();
 
   const toolbarRef = useRef(null);
 
@@ -312,45 +322,8 @@ const CanvasToolbar = () => {
   };
 
   // ---------------- Undo/Redo Engine ----------------
-  const undo = () => {
-    if (pastHistory.length === 0) return;
-    const previousState = pastHistory[pastHistory.length - 1];
-    const currentState = JSON.stringify(canvas.toJSON());
-
-    setPast((prev) => prev.slice(0, -1));
-    setFuture((prev) => [currentState, ...prev]);
-
-    canvas.off("object:added");
-    canvas.off("object:modified");
-    canvas.off("object:removed");
-
-    canvas.loadFromJSON(previousState, () => {
-      canvas.renderAll();
-      canvas.on("object:added", () => saveState());
-      canvas.on("object:modified", () => saveState());
-      canvas.on("object:removed", () => saveState());
-    });
-  };
-
-  const redo = () => {
-    if (futureHistory.length === 0) return;
-    const nextState = futureHistory[0];
-    const currentState = JSON.stringify(canvas.toJSON());
-
-    setFuture((prev) => prev.slice(1));
-    setPast((prev) => [...prev, currentState]);
-
-    canvas.off("object:added");
-    canvas.off("object:modified");
-    canvas.off("object:removed");
-
-    canvas.loadFromJSON(nextState, () => {
-      canvas.renderAll();
-      canvas.on("object:added", () => saveState());
-      canvas.on("object:modified", () => saveState());
-      canvas.on("object:removed", () => saveState());
-    });
-  };
+  const undo = () => canvas?.__history?.undo();
+  const redo = () => canvas?.__history?.redo();
 
   // ---------------- Object and Brush Modifiers ----------------
   const changeColor = (e) => {
@@ -707,6 +680,9 @@ const CanvasToolbar = () => {
         </button>
         <button className="toolbar-button" onClick={() => canvas.setZoom(Math.max(0.2, canvas.getZoom() - 0.1))} title="Zoom Out">
           <FaSearchMinus />
+        </button>
+        <button className="toolbar-button" onClick={handleResetImageSize} title="Reset Image Size">
+          <FaExpandArrowsAlt />
         </button>
       </div>
 

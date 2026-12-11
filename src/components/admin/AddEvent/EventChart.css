@@ -1,0 +1,177 @@
+/* ===========================================================
+   EVENT CHART - "Events Overview" (teal theme)
+   same card look + width as the Event Details table card
+   =========================================================== */
+.ec-section {
+  --ec-teal: #009688;
+  --ec-teal-dark: #00796b;
+  --ec-teal-soft: #e0f2f1;
+  --ec-teal-line: #cfe6e3;
+  --ec-ink: #1f2937;
+  --ec-muted: #6b7280;
+
+  width: auto;
+  margin: 34px 24px 0;
+  padding: 18px 32px 28px;
+  background: #ffffff;
+  border: 1px solid #e3e8ee;
+  border-radius: 30px;
+  box-shadow: 0 6px 24px rgba(0, 105, 92, 0.08);
+  box-sizing: border-box;
+  font-family: 'Inter', 'Segoe UI', Roboto, sans-serif;
+}
+.ec-section * { box-sizing: border-box; font-family: inherit; }
+
+/* ---------- title ---------- */
+.ec-title {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--ec-teal-dark);
+  margin: 4px 0 22px;
+}
+.ec-title::after {
+  content: "";
+  display: block;
+  width: 64px;
+  height: 3px;
+  background: var(--ec-teal);
+  border-radius: 2px;
+  margin: 8px auto 0;
+}
+
+/* ---------- two cards ---------- */
+.ec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ec-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 16px;
+  background: #ffffff;
+  border: 1px solid var(--ec-teal-line);
+  border-top: 5px solid var(--ec-teal);
+  border-radius: 20px;
+  box-shadow: 0 6px 18px rgba(0, 105, 92, .08);
+}
+
+.ec-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ec-card-icon {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  color: #ffffff;
+  background: linear-gradient(160deg, #5fb8ad 0%, #2fa194 45%, #009688 100%);
+  box-shadow: 0 6px 14px rgba(0, 150, 136, .28);
+}
+.ec-card-icon-alt {
+  background: linear-gradient(160deg, #3d6a99 0%, #1e3a5f 100%);
+  box-shadow: 0 6px 14px rgba(30, 58, 95, .28);
+}
+
+.ec-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ec-teal-dark);
+}
+.ec-card-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ec-muted);
+}
+
+/* ---------- chart boxes (ResponsiveContainer needs a fixed height) ---------- */
+.ec-chart { position: relative; width: 100%; }
+.ec-chart-bar { height: 230px; }
+.ec-chart-donut { height: 210px; }
+
+/* donut centre text */
+.ec-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.ec-donut-count {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  color: #1e3a5f;
+}
+.ec-donut-label {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ec-muted);
+}
+
+/* legend */
+.ec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  margin-top: 8px;
+}
+.ec-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ec-ink);
+}
+.ec-legend-item b { font-weight: 700; color: var(--ec-muted); }
+.ec-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* ---------- tablet ---------- */
+@media (max-width: 992px) {
+  .ec-section { margin: 24px 12px 0; padding: 16px 20px 22px; border-radius: 24px; }
+  .ec-grid { gap: 16px; }
+  .ec-card { padding: 16px 14px 14px; }
+}
+
+/* ---------- stack the two cards ---------- */
+@media (max-width: 860px) {
+  .ec-grid { grid-template-columns: 1fr; }
+  .ec-chart-bar { height: 210px; }
+  .ec-chart-donut { height: 200px; }
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 600px) {
+  .ec-section { margin: 20px 8px 0; padding: 14px 10px 18px; border-radius: 20px; }
+  .ec-title { font-size: 21px; margin-bottom: 16px; }
+  .ec-card { border-radius: 18px; padding: 14px 10px 12px; }
+  .ec-card-icon { flex-basis: 38px; width: 38px; height: 38px; border-radius: 12px; }
+  .ec-card-title { font-size: 16px; }
+  .ec-card-sub { font-size: 12px; }
+  .ec-chart-bar { height: 190px; }
+  .ec-chart-donut { height: 180px; }
+  .ec-donut-count { font-size: 24px; }
+  .ec-legend-item { font-size: 12.5px; }
+}

@@ -1,7 +1,18 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import {
+  MessagesSquare,
+  Ticket,
+  CalendarClock,
+  MonitorSmartphone,
+  Plus,
+  X,
+} from "lucide-react";
 import "./AddEvent.css";
 import DataTable from "../../common/Table/DataTable";
+import EventChart from "./EventChart";
+import { makeAttendanceQrPng } from "../../../api/eventImagesStore";
 import {
   getEvents,
   createEvent,
@@ -13,8 +24,12 @@ import {
 const durationOptions = [
   "1 Weeks", "2 Weeks", "6 Weeks",
   "1 Month", "2 Month", "3 Months", "4 Months", "6 Months",
-  "1 Year",
+  "1 Year", "2 Years",
 ];
+
+const registrationTypes = ["Both", "Individual", "Group"];
+const MAX_DOMAINS = 5;
+const emptyDomain = { name: "", inchargeName: "", inchargeMobile: "" };
 
 const emptyFormData = {
   duration: "1 Weeks",
@@ -30,17 +45,24 @@ const emptyFormData = {
   city: "",
   state: "",
   country: "",
-  bannerImage: null,
-  bannerImage2: null,
+  contactNo: "",
+  bannerImage: null,   // BannerImage - Main Banner (1128 x 251)
+  bannerImage2: null,  // Image1 - Poster 1 - A3 (required)
+  bannerImage3: null,  // Image2 - Poster 2 - A3 (optional)
   aboutEvent: "",
   instructions: "",
+  registrationType: "Both",
+  individualLimit: "",
+  groupLimit: "",
+  groupSize: "",
+  domains: [{ ...emptyDomain }],
   entryFee: "",
   paymentMode: "",
   showPaymentDetails: false,
-  paymentMethod: "GPay",
+  paymentMethod: "",
   upiId: "",
   mobileNo: "",
-  qrCode: null,
+  qrCode: null,        // QRCode
   bankHolderName: "",
   bankName: "",
   accountNo: "",
@@ -49,6 +71,17 @@ const emptyFormData = {
 
 /* ---------- helpers ---------- */
 const pad = (n) => String(n).padStart(2, "0");
+
+// reads one value from an API row, camelCase or PascalCase
+const pick = (obj, ...names) => {
+  const lower = {};
+  Object.keys(obj || {}).forEach((k) => (lower[k.toLowerCase()] = obj[k]));
+  for (const n of names) {
+    const v = lower[n.toLowerCase()];
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return "";
+};
 
 // "2026-08-10T00:00:00" -> "2026-08-10"
 const toDateInput = (v) => (v ? String(v).slice(0, 10) : "");
@@ -62,44 +95,91 @@ const fmtDate = (str) => {
 
 // "10:00 AM - 5:00 PM" -> "10:00" (first time, for <input type="time">)
 const eventTimeToInput = (v) => {
-  const match = String(v || "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  const match = String(v || "").match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
   if (!match) return "";
-  let h = Number(match[1]) % 12;
-  if (match[3].toUpperCase() === "PM") h += 12;
+  let h = Number(match[1]);
+  const ap = match[3] ? match[3].toUpperCase() : "";
+  if (ap === "PM" && h < 12) h += 12;
+  if (ap === "AM" && h === 12) h = 0;
   return `${pad(h)}:${match[2]}`;
 };
 
+// old rows stored "Name - 9876543210" in one text -> { name, mobile }
+const splitIncharge = (text) => {
+  const t = String(text || "").trim();
+  const m = t.match(/^(.*?)[\s,:\-–]*([+]?\d[\d\s-]{7,})\s*$/);
+  if (!m) return { name: t, mobile: "" };
+  return { name: m[1].trim(), mobile: m[2].replace(/[\s-]/g, "") };
+};
+
+// API domains -> [{ name, inchargeName, inchargeMobile }]
+const parseDomains = (e) => {
+  let raw = pick(e, "domains", "domainList");
+  if (typeof raw === "string") {
+    try { raw = JSON.parse(raw); } catch { raw = []; }
+  }
+  if (!Array.isArray(raw) || !raw.length) return [{ ...emptyDomain }];
+  return raw.slice(0, MAX_DOMAINS).map((d) => {
+    let inchargeName = String(pick(d, "inchargeName"));
+    let inchargeMobile = String(pick(d, "inchargeMobileNo", "inchargeMobile"));
+    if (!inchargeName && !inchargeMobile) {
+      const legacy = splitIncharge(pick(d, "incharge", "inchargeInfo"));
+      inchargeName = legacy.name;
+      inchargeMobile = legacy.mobile;
+    }
+    return {
+      name: String(pick(d, "domainName", "name")),
+      inchargeName,
+      inchargeMobile,
+    };
+  });
+};
+
 // API row -> table / form row
-const normalizeEvent = (e) => ({
-  id: e.eventId ?? e.id,
-  duration: e.duration || "1 Weeks",
-  mode: e.mode || "",
-  organizationName: e.organizationName || "",
-  eventTitle: e.eventTitle || "",
-  advStartDate: toDateInput(e.advStartDate),
-  advCompletionDate: toDateInput(e.advCompletionDate),
-  eventStartDate: toDateInput(e.eventStartDate),
-  eventCompletionDate: toDateInput(e.eventCompletionDate),
-  eventTimeText: e.eventTime || "",
-  EventTime: eventTimeToInput(e.eventTime),
-  venue: e.venue || "",
-  city: e.city || "",
-  state: e.state || "",
-  country: e.country || "",
-  aboutEvent: e.aboutEvent || "",
-  instructions: e.instructions || "",
-  entryFee: String(e.entryFee ?? "0"),
-  paymentMode: e.paymentMode || "",
-  paymentMethod: e.gPay ? "GPay" : e.phonePe ? "PhonePe" : e.paytm ? "Paytm" : "GPay",
-  upiId: e.upiid || "",
-  mobileNo: e.paymentMobileNo || "",
-  bankHolderName: e.accountHolderName || "",
-  bankName: e.bankName || "",
-  accountNo: e.accountNumber || "",
-  ifscCode: e.ifscCode || "",
-  bannerSrc: toImageUrl(e.image1),
-  enabled: e.nBit ?? true,
-});
+const normalizeEvent = (e) => {
+  const image1 = pick(e, "image1", "image1Path", "image1Url");
+  const image2 = pick(e, "image2", "image2Path", "image2Url");
+  const banner = pick(e, "bannerImage", "bannerImagePath", "bannerImageUrl", "bannerUrl");
+  const isOn = (v) => v === true || /^(true|1)$/i.test(String(v));
+  return {
+    id: pick(e, "eventId", "id"),
+    duration: e.duration || "1 Weeks",
+    mode: e.mode || "",
+    organizationName: e.organizationName || "",
+    eventTitle: e.eventTitle || "",
+    advStartDate: toDateInput(pick(e, "advStartDate", "advertisementStartDate")),
+    advCompletionDate: toDateInput(pick(e, "advCompletionDate", "advertisementEndDate")),
+    eventStartDate: toDateInput(e.eventStartDate),
+    eventCompletionDate: toDateInput(pick(e, "eventCompletionDate", "eventEndDate")),
+    eventTimeText: e.eventTime || "",
+    EventTime: eventTimeToInput(e.eventTime),
+    venue: e.venue || "",
+    city: e.city || "",
+    state: e.state || "",
+    country: e.country || "",
+    contactNo: e.contactNo || e.contactNumber || e.contact || "",
+    aboutEvent: e.aboutEvent || "",
+    instructions: e.instructions || "",
+    registrationType: e.registrationType || "Both",
+    individualLimit: String(pick(e, "individualRegistrationLimit", "individualLimit")),
+    groupLimit: String(pick(e, "groupRegistrationLimit", "groupLimit")),
+    groupSize: String(pick(e, "totalParticipantsInGroup", "groupSize")),
+    domains: parseDomains(e),
+    entryFee: String(e.entryFee ?? "0"),
+    paymentMode: e.paymentMode || "",
+    paymentMethod: isOn(e.gPay) ? "GPay" : isOn(e.phonePe) ? "PhonePe" : isOn(e.paytm) ? "Paytm" : "",
+    upiId: pick(e, "upiid", "upiId"),
+    mobileNo: e.paymentMobileNo || "",
+    bankHolderName: e.accountHolderName || "",
+    bankName: e.bankName || "",
+    accountNo: e.accountNumber || "",
+    ifscCode: e.ifscCode || "",
+    bannerSrc: toImageUrl(banner || image1),
+    poster1Src: toImageUrl(image1),
+    poster2Src: toImageUrl(image2),
+    enabled: e.nBit ?? true,
+  };
+};
 
 const getErrorMessage = (err, fallback) => {
   const data = err.response?.data;
@@ -109,6 +189,18 @@ const getErrorMessage = (err, fallback) => {
   }
   return data?.message || data?.title || err.message || fallback;
 };
+
+/* ---------- static attendance QR (made in the browser, kept in localStorage) ---------- */
+const QR_STORE = "eventAttendanceQr2";
+const readQrStore = () => {
+  try { return JSON.parse(localStorage.getItem(QR_STORE) || "{}"); } catch { return {}; }
+};
+const writeQrStore = (obj) => {
+  try { localStorage.setItem(QR_STORE, JSON.stringify(obj)); } catch { /* storage full / blocked */ }
+};
+// the QR link carries the event title + dates, so the attendance page works on any phone
+const makeAttendanceQr = (r) =>
+  makeAttendanceQrPng({ id: r.id, title: r.eventTitle, start: r.eventStartDate, end: r.eventCompletionDate });
 
 /* long text: 3 lines + green "Read More / Read Less" link */
 const ReadMore = ({ text = "", limit = 80 }) => {
@@ -128,6 +220,8 @@ const ReadMore = ({ text = "", limit = 80 }) => {
   );
 };
 
+const thumbStyle = { width: 56, height: 56, objectFit: "cover", borderRadius: 8, display: "inline-block" };
+
 const AddEvent = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(emptyFormData);
@@ -136,22 +230,29 @@ const AddEvent = () => {
   const [eventsList, setEventsList] = useState([]);
   const [remainingEvents, setRemainingEvents] = useState(null);
   const [planExpiry, setPlanExpiry] = useState(null);
+  const [qrMap, setQrMap] = useState(readQrStore); // { [eventId]: png data url }
 
   const [tableLoading, setTableLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const showIndividual = formData.registrationType === "Individual" || formData.registrationType === "Both";
+  const showGroup = formData.registrationType === "Group" || formData.registrationType === "Both";
+
   /* ---------- load events ---------- */
   const loadEvents = useCallback(async () => {
     try {
       const res = await getEvents();
-      setEventsList(res.list.map(normalizeEvent));
+      const list = res.list.map(normalizeEvent);
+      setEventsList(list);
       setRemainingEvents(res.remainingEvents);
       setPlanExpiry(res.planExpiryDate ? fmtDate(toDateInput(res.planExpiryDate)) : null);
+      return list;
     } catch (err) {
       console.error("Load Events Error:", err);
       setError(getErrorMessage(err, "Failed to load events."));
+      return [];
     } finally {
       setTableLoading(false);
     }
@@ -160,6 +261,21 @@ const AddEvent = () => {
   useEffect(() => {
     loadEvents();
   }, [loadEvents]);
+
+  // events that already had a QR (old link without event info) -> make it again with the new link
+  useEffect(() => {
+    let oldMap = {};
+    try { oldMap = JSON.parse(localStorage.getItem("eventAttendanceQr") || "{}"); } catch { /* ignore */ }
+    const todo = eventsList.filter((r) => oldMap[r.id] && !qrMap[r.id]);
+    if (!todo.length) return;
+    (async () => {
+      const next = { ...readQrStore() };
+      for (const r of todo) next[r.id] = await makeAttendanceQr(r);
+      writeQrStore(next);
+      setQrMap(next);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eventsList]);
 
   /* ---------- table columns ---------- */
   const eventColumns = [
@@ -206,23 +322,60 @@ const AddEvent = () => {
         );
       },
     },
+    { header: "Contact No.", accessorKey: "contactNo", meta: { className: "text-center", width: "150px" }, cell: (i) => i.getValue() || "-" },
     {
-      header: "Adv. Banner Logo",
+      header: "Main Banner",
       id: "bannerSrc",
       enableSorting: false,
       meta: { className: "text-center", width: "140px" },
       cell: (i) =>
         i.row.original.bannerSrc ? (
-          <img
-            src={i.row.original.bannerSrc}
-            alt="Banner"
-            style={{ width: 70, height: 70, objectFit: "cover", borderRadius: 10, display: "inline-block" }}
-          />
+          <img src={i.row.original.bannerSrc} alt="Banner" style={{ ...thumbStyle, width: 90 }} />
         ) : (
           "-"
         ),
     },
+    {
+      header: "Posters",
+      id: "posters",
+      enableSorting: false,
+      meta: { className: "text-center", width: "150px" },
+      cell: (i) => {
+        const r = i.row.original;
+        if (!r.poster1Src && !r.poster2Src) return "-";
+        return (
+          <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+            {r.poster1Src && <img src={r.poster1Src} alt="Poster 1" style={thumbStyle} />}
+            {r.poster2Src && <img src={r.poster2Src} alt="Poster 2" style={thumbStyle} />}
+          </div>
+        );
+      },
+    },
     { header: "Inst. / Contact Details", accessorKey: "instructions", meta: { className: "text-center", width: "240px" }, cell: (i) => <ReadMore text={i.getValue()} /> },
+    { header: "Registration Type", accessorKey: "registrationType", meta: { className: "text-center", width: "150px" }, cell: (i) => i.getValue() || "-" },
+    {
+      header: "Domains",
+      id: "domains",
+      enableSorting: false,
+      accessorFn: (row) => (row.domains || []).map((d) => `${d.name} ${d.inchargeName} ${d.inchargeMobile}`).join(" "),
+      meta: { className: "text-center", width: "260px" },
+      cell: (i) => {
+        const list = (i.row.original.domains || []).filter((d) => d.name);
+        if (!list.length) return "-";
+        return (
+          <div style={{ lineHeight: 1.45 }}>
+            {list.map((d, idx) => (
+              <div key={idx}>
+                <strong>{d.name}</strong>
+                {(d.inchargeName || d.inchargeMobile) && (
+                  <div style={{ fontSize: 12 }}>{[d.inchargeName, d.inchargeMobile].filter(Boolean).join(" - ")}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      },
+    },
     { header: "Mode", accessorKey: "mode", meta: { className: "text-center", width: "110px" }, cell: (i) => i.getValue() || "-" },
     {
       header: "Entry Fee",
@@ -231,6 +384,38 @@ const AddEvent = () => {
       cell: (i) => {
         const v = i.getValue();
         return v && v !== "0" ? `₹${v}` : "Free";
+      },
+    },
+    {
+      header: "Attendance QR / Attendance",
+      id: "attendance",
+      enableSorting: false,
+      meta: { className: "text-center", width: "200px" },
+      cell: (i) => {
+        const row = i.row.original;
+        const qr = qrMap[row.id];
+        return (
+          <div className="attendance-cell">
+            {qr ? (
+              <a href={qr} download={`attendance-qr-${row.id}.png`} title="Click to download the QR">
+                <img src={qr} alt="Attendance QR" className="attendance-qr-img" />
+              </a>
+            ) : (
+              <span className="attendance-qr-none">QR Not Generated</span>
+            )}
+            <button
+              type="button"
+              className="btn btn-sm btn-primary attendance-btn"
+              onClick={() =>
+                navigate(`/admin/event-attendance?eventId=${row.id}`, {
+                  state: { eventId: row.id, eventTitle: row.eventTitle },
+                })
+              }
+            >
+              View Attendance
+            </button>
+          </div>
+        );
       },
     },
     {
@@ -276,6 +461,11 @@ const AddEvent = () => {
     setFormData((prev) => ({ ...prev, [name]: type === "checkbox" ? checked : value }));
   };
 
+  const handleNumberChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value.replace(/[^\d]/g, "") }));
+  };
+
   const handleFileChange = (e) => {
     const { name, files } = e.target;
     if (!files || !files[0]) return;
@@ -284,12 +474,12 @@ const AddEvent = () => {
 
     if (name !== "qrCode") {
       if (!["image/jpeg", "image/png"].includes(file.type)) {
-        setError("Only PNG or JPG images are allowed for the banner.");
+        setError("Only PNG or JPG images are allowed for the banner / posters.");
         e.target.value = "";
         return;
       }
       if (file.size > 2 * 1024 * 1024) {
-        setError("Banner image must not exceed 2MB.");
+        setError("Image must not exceed 2MB.");
         e.target.value = "";
         return;
       }
@@ -301,6 +491,29 @@ const AddEvent = () => {
 
   const selectPaymentMethod = (method) => {
     setFormData((prev) => ({ ...prev, paymentMethod: method }));
+  };
+
+  /* ----- domains ----- */
+  const updateDomain = (index, field, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      domains: prev.domains.map((d, i) => (i === index ? { ...d, [field]: value } : d)),
+    }));
+  };
+
+  const addDomain = () => {
+    setFormData((prev) =>
+      prev.domains.length >= MAX_DOMAINS
+        ? prev
+        : { ...prev, domains: [...prev.domains, { ...emptyDomain }] }
+    );
+  };
+
+  const removeDomain = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      domains: prev.domains.length > 1 ? prev.domains.filter((_, i) => i !== index) : prev.domains,
+    }));
   };
 
   const toggleStatus = async (row) => {
@@ -323,13 +536,55 @@ const AddEvent = () => {
 
     setMessage("");
     setError("");
+
+    // Poster 1 is required when creating a new event
+    if (editingId === null && !formData.bannerImage2) {
+      setError("Please upload Poster 1 (A3 size).");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
     setSubmitting(true);
+
+    const isNew = editingId === null;
+    const knownIds = new Set(eventsList.map((r) => r.id));
+
+    // form state -> field names of POST /admin/events (same as Postman)
+    const payload = {
+      ...formData,
+
+      // BannerImage / Image1 / Image2 / QRCode
+      bannerImage: formData.bannerImage,
+      image1: formData.bannerImage2,
+      image2: formData.bannerImage3,
+      qrCode: formData.qrCode,
+
+      // RegistrationType + limits
+      registrationType: formData.registrationType,
+      individualRegistrationLimit: showIndividual ? formData.individualLimit : "",
+      groupRegistrationLimit: showGroup ? formData.groupLimit : "",
+      totalParticipantsInGroup: showGroup ? formData.groupSize : "",
+
+      // AdvertisementStartDate / AdvertisementEndDate / EventEndDate
+      advertisementStartDate: formData.advStartDate,
+      advertisementEndDate: formData.advCompletionDate,
+      eventEndDate: formData.eventCompletionDate,
+
+      // Domains[i].DomainName / InchargeName / InchargeMobileNo
+      domains: formData.domains
+        .map((d) => ({
+          domainName: d.name.trim(),
+          inchargeName: d.inchargeName.trim(),
+          inchargeMobileNo: d.inchargeMobile.trim(),
+        }))
+        .filter((d) => d.domainName),
+    };
 
     try {
       const res =
         editingId !== null
-          ? await updateEvent(editingId, formData)
-          : await createEvent(formData);
+          ? await updateEvent(editingId, payload)
+          : await createEvent(payload);
 
       setMessage(
         res?.message ||
@@ -337,7 +592,19 @@ const AddEvent = () => {
       );
       setEditingId(null);
       setFormData(emptyFormData);
-      await loadEvents();
+      const list = await loadEvents();
+
+      // new event -> make its attendance QR right here (static, no backend)
+      if (isNew) {
+        const createdId = res?.eventId ?? res?.id ?? res?.data?.eventId;
+        const fresh = list.filter((r) => r.id === createdId || !knownIds.has(r.id));
+        if (fresh.length) {
+          const next = { ...readQrStore() };
+          for (const r of fresh) next[r.id] = await makeAttendanceQr(r);
+          writeQrStore(next);
+          setQrMap(next);
+        }
+      }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Save Event Error:", err);
@@ -368,8 +635,14 @@ const AddEvent = () => {
       city: row.city,
       state: row.state,
       country: row.country,
+      contactNo: row.contactNo,
       aboutEvent: row.aboutEvent,
       instructions: row.instructions,
+      registrationType: row.registrationType,
+      individualLimit: row.individualLimit,
+      groupLimit: row.groupLimit,
+      groupSize: row.groupSize,
+      domains: row.domains && row.domains.length ? row.domains : [{ ...emptyDomain }],
       entryFee: row.entryFee,
       paymentMode: row.paymentMode,
       paymentMethod: row.paymentMethod,
@@ -411,8 +684,9 @@ const AddEvent = () => {
           <div className="instructions-section">
             <h3>Instructions</h3>
             <ul>
-              <li>Kindly use only <strong>PNG</strong> or <strong>JPG</strong> image for the banner.</li>
-              <li>Image size should be maximum <strong>2MB</strong>.</li>
+              <li>Kindly use only <strong>PNG</strong> or <strong>JPG</strong> images for the banner and posters.</li>
+              <li>Each image should be maximum <strong>2MB</strong>.</li>
+              <li>Main Banner size: <strong>1128px × 251px</strong>. Posters: <strong>A3 size</strong>.</li>
             </ul>
           </div>
 
@@ -432,22 +706,41 @@ const AddEvent = () => {
             ))}
           </div>
 
-          <div className="plan-info-wrapper">
-            <div className="remaining-event-card">
-              <div className="remaining-event-title">Remaining Events</div>
-              <div className="remaining-event-count">{remainingEvents ?? "-"}</div>
-              <div className="remaining-event-title">Plan Expiry Date</div>
-              <div className="plan-expiry-date">{planExpiry || "-"}</div>
+          {/* ===== Remaining events / plan expiry (left) + Mode (right) ===== */}
+          <div className="plan-info-card">
+            <div className="plan-half plan-half-left">
+              <div className="plan-block">
+                <div className="plan-card-title">
+                  <Ticket size={16} aria-hidden="true" />
+                  <span>Remaining Events</span>
+                </div>
+                <div className="plan-card-count">{remainingEvents ?? 0}</div>
+              </div>
+
+              <div className="plan-block">
+                <div className="plan-card-title plan-card-title-alt">
+                  <CalendarClock size={16} aria-hidden="true" />
+                  <span>Plan Expiry Date</span>
+                </div>
+                <div className={`plan-card-date ${planExpiry ? "" : "no-plan"}`}>
+                  {planExpiry || "No Active Plan"}
+                </div>
+              </div>
             </div>
 
-            <div className="mode-wrapper form-group">
-              <label>Mode <span className="required">*</span></label>
-              <select name="mode" value={formData.mode} onChange={handleChange} required>
-                <option value="">Select Mode</option>
-                <option value="Online">Online</option>
-                <option value="Offline">Offline</option>
-                <option value="Hybrid">Hybrid</option>
-              </select>
+            <div className="plan-half plan-half-right">
+              <div className="form-group mode-field">
+                <label>
+                  <MonitorSmartphone size={16} aria-hidden="true" />
+                  <span>Mode <span className="required">*</span></span>
+                </label>
+                <select name="mode" value={formData.mode} onChange={handleChange} required>
+                  <option value="">Select Mode</option>
+                  <option value="Online">Online</option>
+                  <option value="Offline">Offline</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -508,13 +801,19 @@ const AddEvent = () => {
             </div>
 
             <div className="form-group">
-              <label>Upload Image 1 <span className="required">*</span></label>
+              <label>Upload Main Banner </label>
               <input type="file" name="bannerImage" accept="image/jpeg, image/png" onChange={handleFileChange} required={editingId === null} />
+              <span className="field-note">NOTE: Width: 1128px; Height: 251px</span>
             </div>
 
             <div className="form-group">
-              <label>Upload Image 2</label>
-              <input type="file" name="bannerImage2" accept="image/jpeg, image/png" onChange={handleFileChange} />
+              <label>Upload Poster 1 - A3 Size <span className="required">*</span></label>
+              <input type="file" name="bannerImage2" accept="image/jpeg, image/png" onChange={handleFileChange} required={editingId === null} />
+            </div>
+
+            <div className="form-group">
+              <label>Upload Poster 2 - A3 Size</label>
+              <input type="file" name="bannerImage3" accept="image/jpeg, image/png" onChange={handleFileChange} />
             </div>
           </div>
 
@@ -544,9 +843,149 @@ const AddEvent = () => {
             <div className="char-counter">{formData.instructions.length}/500 Characters</div>
           </div>
 
+          {/* ===== Registration type ===== */}
+          <div className="section-label">Registration Type <span className="required">*</span></div>
+          <div className="duration-grid reg-type-grid">
+            {registrationTypes.map((opt) => (
+              <label key={opt} className={`duration-label ${formData.registrationType === opt ? "active" : ""}`}>
+                <input
+                  type="radio"
+                  name="registrationType"
+                  value={opt}
+                  checked={formData.registrationType === opt}
+                  onChange={handleChange}
+                  required
+                />
+                <span>{opt}</span>
+              </label>
+            ))}
+          </div>
+
+          {(showIndividual || showGroup) && (
+            <div className="form-fields-grid reg-limits-grid">
+              {showIndividual && (
+                <div className="form-group">
+                  <label>Individual Registration Limit</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    name="individualLimit"
+                    value={formData.individualLimit}
+                    onChange={handleNumberChange}
+                    maxLength={6}
+                    placeholder="Individual Registration Limit"
+                  />
+                </div>
+              )}
+              {showGroup && (
+                <div className="form-group">
+                  <label>Group Registration Limit</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    name="groupLimit"
+                    value={formData.groupLimit}
+                    onChange={handleNumberChange}
+                    maxLength={6}
+                    placeholder="Group Registration Limit"
+                  />
+                </div>
+              )}
+              {showGroup && (
+                <div className="form-group">
+                  <label>Total Participants in Group</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    name="groupSize"
+                    value={formData.groupSize}
+                    onChange={handleNumberChange}
+                    maxLength={3}
+                    placeholder="Total Participants in Group"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ===== Domains ===== */}
+          <div className="domains-section">
+            <div className="domains-head">
+              <div className="section-label">Domains</div>
+              <p className="domains-help">
+                Shown to participants as "Preferred Domain". Add the domain name with its incharge
+                name and mobile number. Maximum {MAX_DOMAINS} domains allowed.
+              </p>
+            </div>
+
+            {formData.domains.map((d, idx) => (
+              <div className="domain-row" key={idx}>
+                <div className="form-group">
+                  <label>
+                    Domain Name {idx + 1} {idx === 0 && <span className="required">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    value={d.name}
+                    onChange={(e) => updateDomain(idx, "name", e.target.value)}
+                    required={idx === 0}
+                    maxLength={50}
+                    placeholder={`Domain Name ${idx + 1}`}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>
+                    Incharge Name {idx + 1} {idx === 0 && <span className="required">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    value={d.inchargeName}
+                    onChange={(e) => updateDomain(idx, "inchargeName", e.target.value.replace(/[^A-Za-z .]/g, ""))}
+                    required={idx === 0}
+                    maxLength={50}
+                    placeholder="Incharge Name"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>
+                    Incharge Mobile No. {idx + 1} {idx === 0 && <span className="required">*</span>}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={d.inchargeMobile}
+                    onChange={(e) => updateDomain(idx, "inchargeMobile", e.target.value.replace(/[^\d]/g, ""))}
+                    required={idx === 0}
+                    minLength={10}
+                    maxLength={15}
+                    placeholder="Mobile No."
+                  />
+                </div>
+                {formData.domains.length > 1 && (
+                  <button
+                    type="button"
+                    className="domain-remove-btn"
+                    onClick={() => removeDomain(idx)}
+                    title="Remove this domain"
+                    aria-label={`Remove domain ${idx + 1}`}
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+            ))}
+
+            {formData.domains.length < MAX_DOMAINS && (
+              <button type="button" className="add-domain-btn" onClick={addDomain}>
+                <Plus size={16} />
+                <span>Add Domain</span>
+              </button>
+            )}
+          </div>
+
           <div className="form-fields-grid">
             <div className="form-group">
-              <label>Entry Fee <span className="required">*</span></label>
+              <label>Entry Fee (If no Fees, Add 0) <span className="required">*</span></label>
               <input type="number" min="0" name="entryFee" value={formData.entryFee} onChange={handleChange} required placeholder="Fee" />
             </div>
 
@@ -576,6 +1015,7 @@ const AddEvent = () => {
           {formData.showPaymentDetails && (
             <div className="payment-details-section">
               <h4 className="payment-title">Select Payment Method</h4>
+              <p className="payment-sub">Select Any One</p>
 
               <div className="payment-methods-row">
                 <button type="button" className={`pay-method-btn ${formData.paymentMethod === "GPay" ? "selected" : ""}`} onClick={() => selectPaymentMethod("GPay")}>
@@ -595,11 +1035,11 @@ const AddEvent = () => {
                   <input type="text" name="upiId" value={formData.upiId} onChange={handleChange} maxLength={40} placeholder="UPI ID" />
                 </div>
                 <div className="form-group">
-                  <label>Mobile No.</label>
-                  <input type="text" name="mobileNo" value={formData.mobileNo} onChange={handleChange} maxLength={20} placeholder="Mobile No." />
+                  <label>UPI Mobile No.</label>
+                  <input type="text" name="mobileNo" value={formData.mobileNo} onChange={handleChange} maxLength={20} placeholder="UPI Mobile No." />
                 </div>
                 <div className="form-group full-width">
-                  <label>Upload QR Code</label>
+                  <label>Upload Payment QR Code</label>
                   <input type="file" name="qrCode" accept="image/*" onChange={handleFileChange} />
                 </div>
               </div>
@@ -641,6 +1081,9 @@ const AddEvent = () => {
         </form>
       </div>
 
+      {/* ===== Events Overview (charts) ===== */}
+      <EventChart events={eventsList} remainingEvents={remainingEvents ?? 0} />
+
       <div className="events-table">
         <h3 className="event-details-title">Event Details</h3>
         {tableLoading ? (
@@ -654,6 +1097,22 @@ const AddEvent = () => {
           />
         )}
       </div>
+
+      {/* ===== FLOATING FEEDBACK ICON -> admin feedback management ===== */}
+      {createPortal(
+        <button
+          type="button"
+          className="ae-fab"
+          onClick={() => navigate("/admin/event-feedback")}
+          title="Event Feedback"
+          aria-label="Open event feedback management"
+        >
+          <span className="ae-fab-pulse" aria-hidden="true"></span>
+          <MessagesSquare size={26} color="#ffffff" />
+          <span className="ae-fab-tip">Event Feedback</span>
+        </button>,
+        document.body
+      )}
     </div>
   );
 };

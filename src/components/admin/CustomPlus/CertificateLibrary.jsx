@@ -1,56 +1,30 @@
 import React, { useState } from "react";
-import { fabric } from "fabric";
+import { loadTemplateImage } from "./templateImageLoader";
+import { fitCanvasToImage } from "./resetImageSize";
 import { useCanvas } from "../../../context/CanvasContext";
 import SidebarGallery from "./SidebarGallery";
+import { CERT_MAX_LIMIT, CERT_PAGE_SIZE, certificateCategories } from "./certificateData";
 
-// Placeholder certificate backgrounds (landscape). Replace the URLs with your own templates.
-const certificateImages = (startId, count) =>
-    Array.from({ length: count }, (_, i) => `https://picsum.photos/id/${startId + i}/800/600`);
-
-const certificateCategories = [
-    { id: "achievement", title: "Achievement", icon: "🏆", images: certificateImages(1100, 8) },
-    { id: "participation", title: "Participation", icon: "🎖️", images: certificateImages(1110, 8) },
-    { id: "appreciation", title: "Appreciation", icon: "🙏", images: certificateImages(1120, 6) },
-    { id: "completion", title: "Course Completion", icon: "🎓", images: certificateImages(1130, 6) },
-    { id: "winner", title: "Winner", icon: "🥇", images: certificateImages(1140, 6) },
-];
-
+// Certificate templates come live from https://eventcert.com/demoimg/{id}.png
+// (ids per category are listed in certificateData.js)
 const CertificateLibrary = ({ isOpen, onClose }) => {
-    const { canvas } = useCanvas();
+    const { canvas, activePage, setCanvasSize, setPages } = useCanvas();
     const [selectedCategory, setSelectedCategory] = useState(null);
 
     const handleSelectCertificate = (imgUrl) => {
         if (!canvas) return;
 
-        fabric.Image.fromURL(
-            imgUrl,
-            (img) => {
-                const canvasWidth = canvas.getWidth();
-                const canvasHeight = canvas.getHeight();
-
-                img.set({
-                    left: 0,
-                    top: 0,
-                    scaleX: canvasWidth / img.width,
-                    scaleY: canvasHeight / img.height,
-                    selectable: true,
-                    hasControls: true,
-                    hasBorders: true,
-                    isCertificateImage: true,
-                    originalWidth: img.width,
-                    originalHeight: img.height,
-                });
-
-                canvas.add(img);
-                img.sendToBack(); // text and logos stay on top of the certificate
-                canvas.setActiveObject(img);
-                canvas.requestRenderAll();
+        loadTemplateImage(imgUrl)
+            .then((img) => {
+                fitCanvasToImage({ canvas, img, setCanvasSize, setPages, activePage, flags: { isCertificateImage: true, isInvitationImage: true } });
 
                 onClose();
                 setSelectedCategory(null);
-            },
-            { crossOrigin: "anonymous" }
-        );
+            })
+            .catch((err) => {
+                console.error("Could not load certificate image:", imgUrl, err);
+                window.alert(`This template could not be loaded.\n${err.message}`);
+            });
     };
 
     // FULL close: X button / overlay click -> reset category AND tell parent to close
@@ -68,6 +42,8 @@ const CertificateLibrary = ({ isOpen, onClose }) => {
             showCategories={!selectedCategory}
             categories={certificateCategories}
             images={selectedCategory ? selectedCategory.images : []}
+            pageSize={CERT_PAGE_SIZE}
+            maxImages={CERT_MAX_LIMIT}
             onCategoryClick={(cat) => setSelectedCategory(cat)}
             onBack={() => setSelectedCategory(null)}
             onSelect={handleSelectCertificate}

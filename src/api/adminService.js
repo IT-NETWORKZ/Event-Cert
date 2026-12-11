@@ -1,4 +1,6 @@
 import api from "../api/axiosClient";
+import { normalizePromo } from "./superAdminService";
+import { toPromoValidation } from "./homeService";
 
 /* ---------- PROFILE ---------- */
 // GET api/admin/profile
@@ -23,12 +25,13 @@ export const AdminProfile = async ({ values, imageFile }) => {
   return data; // { message, isProfileCreated, profile }
 };
 
-// Backend returns relative paths like /uploads/admins/xxx.jpg
 export const toImageUrl = (path) => {
   if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-  const origin = (api.defaults.baseURL || "").replace(/\/api\/?$/i, "");
-  return `${origin}${path}`;
+  const p = String(path).trim().replace(/\\/g, "/");
+  if (!p) return null;
+  if (/^(https?:|data:|blob:)/i.test(p)) return p;
+  const origin = (api.defaults.baseURL || "").replace(/\/api\/?$/i, "").replace(/\/$/, "");
+  return `${origin}${p.startsWith("/") ? "" : "/"}${p}`;
 };
 
 /* ---------- EVENTS ---------- */
@@ -41,6 +44,43 @@ const toEventTime = (value) => {
   const hr = h % 12 === 0 ? 12 : h % 12;
   return `${String(hr).padStart(2, "0")}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 };
+// GET one event for the public Event page (detail endpoint first, list as fallback)
+// 2) ---------------------------------------------------------------------
+// GET one event for the public Event page.
+// Order: GET /home/events/{id}  ->  GET /home/events (list)  ->  GET /admin/events (list, needs login)
+export const getPublicEventById = async (id) => {
+  const unwrap = (d) => d?.data ?? d?.event ?? d?.result ?? d;
+  const listOf = (d) =>
+    Array.isArray(d) ? d : d?.data ?? d?.events ?? d?.items ?? d?.rows ?? [];
+  const sameId = (e) =>
+    String(e?.eventId ?? e?.EventId ?? e?.id ?? e?.Id) === String(id);
+
+  // 1) detail endpoint
+  try {
+    const { data } = await api.get(`/home/events/${id}`);
+    const ev = unwrap(data);
+    if (ev && typeof ev === "object" && !Array.isArray(ev)) return ev;
+  } catch (err) {
+    const code = err?.response?.status;
+    if (code && ![404, 405].includes(code)) throw err;
+  }
+
+  // 2) public list
+  try {
+    const found = listOf(await getHomeEvents()).find(sameId);
+    if (found) return found;
+  } catch (err) {
+    /* try the next source */
+  }
+
+  // 3) admin list (only works when the admin is logged in)
+  try {
+    const { list } = await getEvents();
+    return list.find(sameId) || null;
+  } catch (err) {
+    return null;
+  }
+};
 
 const buildEventForm = (values) => {
   const form = new FormData();
@@ -50,9 +90,18 @@ const buildEventForm = (values) => {
     Mode: values.mode,
     OrganizationName: values.organizationName,
     EventTitle: values.eventTitle,
+
+    RegistrationType: values.registrationType, // Individual | Group | Both
+    IndividualRegistrationLimit: values.individualRegistrationLimit,
+    GroupRegistrationLimit: values.groupRegistrationLimit,
+    TotalParticipantsInGroup: values.totalParticipantsInGroup,
+
+    AdvertisementStartDate: values.advertisementStartDate ?? values.advStartDate,
+    AdvertisementEndDate: values.advertisementEndDate,
     AdvStartDate: values.advStartDate,
     AdvCompletionDate: values.advCompletionDate,
     EventStartDate: values.eventStartDate,
+    EventEndDate: values.eventEndDate ?? values.eventCompletionDate,
     EventCompletionDate: values.eventCompletionDate,
     EventTime: toEventTime(values.EventTime),
     Venue: values.venue,
@@ -78,9 +127,21 @@ const buildEventForm = (values) => {
     if (val !== undefined && val !== null && val !== "") form.append(key, val);
   });
 
-  if (values.bannerImage) form.append("Image1", values.bannerImage);
-  if (values.bannerImage2) form.append("Image2", values.bannerImage2);
-  if (values.qrCode) form.append("QrCode", values.qrCode);
+  // Domains[0].DomainName / InchargeName / InchargeMobileNo ...
+  (values.domains || [])
+    .filter((d) => d && String(d.domainName || "").trim())
+    .forEach((d, i) => {
+      form.append(`Domains[${i}].DomainName`, d.domainName);
+      form.append(`Domains[${i}].InchargeName`, d.inchargeName || "");
+      form.append(`Domains[${i}].InchargeMobileNo`, d.inchargeMobileNo || "");
+    });
+
+  // files (same names as Postman):
+  // BannerImage = top banner, Image1 + Image2 = gallery, QRCode = payment QR
+  if (values.bannerImage) form.append("BannerImage", values.bannerImage);
+  if (values.image1) form.append("Image1", values.image1);
+  if (values.image2 ?? values.bannerImage2) form.append("Image2", values.image2 ?? values.bannerImage2);
+  if (values.qrCode) form.append("QRCode", values.qrCode);
 
   return form;
 };
@@ -98,10 +159,16 @@ export const getEvents = async () => {
   };
 };
 
+export const getSubscriptionPlans = async () => {
+  const { data } = await api.get("/home/plans");
+  // Returns the full response object: { success, message, data }
+  return data;
+};
+
 // get all Admin - Home events for the event info section Fetch all events for the event info section
 export const getHomeEvents = async () => {
   const { data } = await api.get("/home/events");
-  
+
   return data;
 };
 
@@ -127,11 +194,17 @@ export const setEventStatus = async (id, enabled) => {
   return data;
 };
 
+
 /* ---------- RECIPIENTS (Custom+) ---------- */
 
 // Readable message from an axios error (backend sends plain text, a JSON string, or { message / title })
 export const getApiError = (err, fallback = "Something went wrong.") => {
   const d = err?.response?.data;
+  // IIS error pages come back as HTML - never show raw markup to the user
+  if (typeof d === "string" && /<\s*(html|!doctype)/i.test(d)) {
+    const code = err?.response?.status;
+    return code === 403 ? "Server blocked this request (403). Please contact support." : fallback;
+  }
   if (typeof d === "string" && d.trim()) return d;
   return d?.message || d?.title || (err?.response ? fallback : "Could not reach the server. Try again.");
 };
@@ -174,19 +247,84 @@ export const importRecipients = async (file) => {
   };
 };
 
-// GET api/admin/recipients?search=&page=&pageSize=
-export const getRecipients = async ({ search = "", page = 1, pageSize = 500 } = {}) => {
-  const { data } = await api.get("/admin/recipients", { params: { search, page, pageSize } });
+// GET api/admin/recipients?search=&page=&pageSize=&isActive=
+// isActive: true | false | undefined (undefined = do not filter)
+export const getRecipients = async ({ search = "", page = 1, pageSize = 500, isActive } = {}) => {
+  const { data } = await api.get("/admin/recipients", { params: { search, page, pageSize, isActive } });
   const list = Array.isArray(data)
     ? data
     : data?.rows ?? data?.items ?? data?.data ?? data?.recipients ?? [];
   return list.map(toRecipientRow);
 };
 
-// PATCH api/admin/recipients/{id}/status
+// POST api/admin/recipients/{id}/status
 export const setRecipientStatus = async (id, isActive) => {
-  const { data } = await api.patch(`/admin/recipients/${id}/status`, { isActive });
+  const { data } = await api.post(`/admin/recipients/${id}/status`, { isActive });
   return data;
+};
+
+// The API returns max 200 rows per page, so these helpers read every page.
+const fetchAllRecipients = async (path, search = "") => {
+  const pageSize = 200;
+  const all = [];
+  for (let page = 1; page <= 100; page++) {
+    const { data } = await api.get(path, { params: { search, page, pageSize } });
+    const list = Array.isArray(data) ? data : data?.data ?? data?.recipients ?? data?.rows ?? data?.items ?? [];
+    if (page === 1 && list[0] && import.meta.env?.DEV) console.debug(`[${path}] first raw row:`, list[0]);
+    all.push(...list);
+    const totalPages = Array.isArray(data) ? 1 : data?.totalPages ?? 1;
+    if (page >= totalPages || list.length === 0) break;
+  }
+  return all.map(toRecipientRow);
+};
+
+// GET api/admin/recipients/active  -> users shown in Custom+
+export const getActiveRecipients = ({ search = "" } = {}) =>
+  fetchAllRecipients("/admin/recipients/active", search);
+
+// GET api/admin/recipients/inactive  -> users shown in Retrieve Records
+export const getInactiveRecipients = ({ search = "" } = {}) =>
+  fetchAllRecipients("/admin/recipients/inactive", search);
+
+// the bulk endpoints accept 1..500 ids per call, so bigger selections are sent in parts
+const idParts = (ids, size = 500) => {
+  const unique = [...new Set((ids || []).map(Number))].filter((n) => n > 0);
+  const parts = [];
+  for (let i = 0; i < unique.length; i += size) parts.push(unique.slice(i, i + size));
+  return parts;
+};
+
+// POST api/admin/recipients/bulk/enable  { recipientIds: [..] }  -> { enabled }
+export const enableRecipients = async (ids) => {
+  let enabled = 0;
+  for (const part of idParts(ids)) {
+    const { data } = await api.post("/admin/recipients/bulk/enable", { recipientIds: part });
+    enabled += data?.enabled ?? 0;
+  }
+  return { enabled };
+};
+
+// POST api/admin/recipients/bulk/disable  { recipientIds: [..] }  -> { disabled }
+export const disableRecipients = async (ids) => {
+  let disabled = 0;
+  for (const part of idParts(ids)) {
+    const { data } = await api.post("/admin/recipients/bulk/disable", { recipientIds: part });
+    disabled += data?.disabled ?? 0;
+  }
+  return { disabled };
+};
+
+// POST api/admin/recipients/bulk/remove  { recipientIds: [..] }  -> { deleted, notFound, inUse, warning }
+export const removeRecipients = async (ids) => {
+  const total = { deleted: 0, notFound: 0, inUse: 0, warning: null };
+  for (const part of idParts(ids)) {
+    const { data } = await api.post("/admin/recipients/bulk/remove", { recipientIds: part });
+    total.deleted += data?.deleted ?? 0;
+    total.notFound += data?.notFound ?? 0;
+    total.inUse += data?.inUse ?? 0;
+    total.warning = data?.warning || total.warning;
+  }
+  return total;
 };
 
 /* ---------- CARDS + BULK JOBS (Custom+) ---------- */
@@ -226,30 +364,130 @@ export const saveCardDesign = async ({
   return data; // { success, cardDesignId, designName, templateType, uploadFormat, outputFormat, imageUrl }
 };
 
-// POST api/admin/bulk-jobs – queues the send. outputType: Image | PDF, channels: Email | WhatsApp | Both.
-// The other field names must match BulkJobCreateDto (cardDesignId, recipientIds, whatsappTemplate,
-// parameters are assumed names).
+// POST api/admin/bulk-jobs (JSON) - matches BulkJobCreateDto
+// outputType: Image | PDF, outputFormat: PNG | JPG | PDF, channels: Email | WhatsApp | Both
+// scheduledAt: UTC ISO string (e.g. "2026-11-11T13:30:00.000Z"); leave out to run now
 export const createBulkJob = async ({
   cardDesignId,
+  templateId,
   outputType,
+  outputFormat,
   channels,
   recipientIds,
-  whatsappTemplate,
-  parameters,
+  parameterValues,
   scheduledAt,
 }) => {
-  const payload = { cardDesignId, outputType, channels, recipientIds, whatsappTemplate, parameters };
+  const payload = {
+    cardDesignId,
+    templateId: templateId ?? null,
+    outputType,
+    outputFormat,
+    channels,
+    recipientIds,
+    parameterValues: parameterValues || {},
+  };
   if (scheduledAt) payload.scheduledAt = scheduledAt;
 
   const { data } = await api.post("/admin/bulk-jobs", payload);
-  return data; // { jobId, status, statusUrl }
+  return data; // { jobId, status: "Scheduled" | "Queued", statusUrl }
 };
 
-// GET api/admin/bulk-jobs/{id}
+/* ---------- BULK JOB HISTORY + SENT STATUS (Past Records / Sent status pages) ---------- */
+
+// reads one value from an API row, camelCase or PascalCase
+const readKey = (raw, ...names) => {
+  const lower = {};
+  Object.keys(raw || {}).forEach((k) => (lower[k.toLowerCase()] = raw[k]));
+  for (const n of names) if (lower[n] != null) return lower[n];
+  return null;
+};
+
+// fallback: first text value whose key contains one of the words (ignores ids / GUIDs / numbers)
+const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+const fuzzyText = (raw, words, skip = []) => {
+  for (const k of Object.keys(raw || {})) {
+    const key = k.toLowerCase();
+    const v = raw[k];
+    if (typeof v !== "string" || !v || GUID_RE.test(v)) continue;
+    if (skip.some((x) => key.includes(x))) continue;
+    if (words.some((w) => key.includes(w))) return v;
+  }
+  return "";
+};
+
+// one row of GET api/admin/bulk-jobs  (also used for GET api/admin/bulk-jobs/{id})
+// sent / failed / pending are read from the API when present, otherwise worked out from total
+const toJobRow = (raw) => {
+  const num = (...names) => {
+    const v = readKey(raw, ...names);
+    return v == null || v === "" ? null : Number(v);
+  };
+  const total = num("total", "totalcount", "totalrecipients", "totalrecords", "recipientcount", "recipientscount", "totalusers") ?? 0;
+  const sent = num("sent", "sentcount", "success", "successcount", "successful", "successfulcount", "delivered", "deliveredcount") ?? 0;
+  const failed = num("failed", "failedcount", "failure", "failurecount") ?? 0;
+  const processed = num("processed", "processedcount");
+  const pendingRaw = num("pending", "pendingcount", "remaining", "remainingcount");
+  const done = processed ?? sent + failed;
+  return {
+    id: String(readKey(raw, "jobid", "id", "bulkjobid") ?? ""),
+    status: String(readKey(raw, "status", "jobstatus") ?? ""),
+    outputType: String(readKey(raw, "outputtype") ?? "") || fuzzyText(raw, ["outputtype", "output"], ["format", "path", "url"]),
+    outputFormat: String(readKey(raw, "outputformat") ?? "") || fuzzyText(raw, ["outputformat", "uploadformat", "format"]),
+    channels: String(readKey(raw, "channels", "channel") ?? "") || fuzzyText(raw, ["channel", "sendtype", "sendvia", "medium"]),
+    templateName: String(readKey(raw, "templatename", "template") ?? "") || fuzzyText(raw, ["template"], ["path", "url", "id"]),
+    designName: String(readKey(raw, "designname", "design") ?? "") || fuzzyText(raw, ["design", "title", "jobname", "campaign"], ["path", "url", "json", "id"]),
+    total,
+    sent,
+    failed,
+    pending: pendingRaw != null ? pendingRaw : Math.max(0, total - done),
+    scheduledAtUtc: readKey(raw, "scheduledatutc", "scheduledat"),
+    createdAt: readKey(raw, "createdat", "createdatutc"),
+    startedAt: readKey(raw, "startedat", "startedatutc"),
+    completedAt: readKey(raw, "completedat", "completedatutc"),
+  };
+};
+
+// one row of GET api/admin/bulk-jobs/{id}/recipients
+const toJobRecipientRow = (raw) => ({
+  id: readKey(raw, "recipientid", "id", "jobrecipientid"),
+  name: String(readKey(raw, "fullname", "name", "recipientname") ?? ""),
+  email: String(readKey(raw, "email", "emailaddress") ?? ""),
+  mobile: String(readKey(raw, "mobile", "mobileno", "phone", "whatsapp") ?? ""),
+  status: String(readKey(raw, "status", "recipientstatus", "sendstatus") ?? ""),
+  emailStatus: String(readKey(raw, "emailstatus", "emailsendstatus") ?? ""),
+  whatsappStatus: String(readKey(raw, "whatsappstatus", "whatsappsendstatus", "wastatus") ?? ""),
+  filePath: String(readKey(raw, "generatedimagepath", "generatedfilepath", "filepath", "imageurl") ?? ""),
+  error: String(readKey(raw, "errormessage", "error", "failurereason") ?? ""),
+  processedAt: readKey(raw, "processedatutc", "processedat", "sentat", "completedat"),
+});
+
+// reads every page of a list endpoint ({ data, totalPages })
+const fetchAllPages = async (path, params, mapRow, pageSize) => {
+  const all = [];
+  for (let page = 1; page <= 500; page++) {
+    const { data } = await api.get(path, { params: { ...params, page, pageSize } });
+    const list = Array.isArray(data) ? data : data?.data ?? data?.items ?? [];
+    if (page === 1 && list[0] && import.meta.env?.DEV) console.debug(`[${path}] first raw row:`, list[0]);
+    all.push(...list);
+    const totalPages = Array.isArray(data) ? 1 : data?.totalPages ?? 1;
+    if (page >= totalPages || list.length === 0) break;
+  }
+  return all.map(mapRow);
+};
+
+// GET api/admin/bulk-jobs/{id}  -> details + progress of one job
 export const getBulkJob = async (id) => {
   const { data } = await api.get(`/admin/bulk-jobs/${id}`);
-  return data;
+  return toJobRow(data?.job ?? data?.data ?? data);
 };
+
+// GET api/admin/bulk-jobs?status=  -> every job of the admin, newest first
+export const getBulkJobs = ({ status = "" } = {}) =>
+  fetchAllPages("/admin/bulk-jobs", { status: status || undefined }, toJobRow, 100);
+
+// GET api/admin/bulk-jobs/{jobId}/recipients  -> sent status of every user in that job
+export const getBulkJobRecipients = (jobId, { status = "" } = {}) =>
+  fetchAllPages(`/admin/bulk-jobs/${jobId}/recipients`, { status: status || undefined }, toJobRecipientRow, 100);
 
 /* ---------- WHATSAPP TEMPLATES (dropdown in Custom+) ---------- */
 
@@ -273,10 +511,143 @@ const toWhatsappTemplate = (raw) => {
 };
 
 // GET api/admin/whatsapp-templates?templateType=1&sendType=2
-export const getWhatsappTemplates = async ({ templateType, sendType }) => {
+export const getWhatsappTemplates = async ({ templateType, sendType } = {}) => {
   const { data } = await api.get("/admin/whatsapp-templates", { params: { templateType, sendType } });
   const list = Array.isArray(data)
     ? data
     : data?.templates ?? data?.items ?? data?.data ?? data?.rows ?? [];
   return list.map(toWhatsappTemplate).filter((t) => t.name);
+};
+
+/* ---------- SUBSCRIPTION (Admin) ---------- */
+
+// GET api/admin/plans – active plans
+export const getAdminPlans = async () => {
+  const { data } = await api.get("/admin/plans");
+  return Array.isArray(data) ? data : data?.plans ?? data?.items ?? data?.data ?? data?.rows ?? [];
+};
+
+// GET api/admin/plans/{id} – plan details
+export const getAdminPlanById = async (id) => {
+  const { data } = await api.get(`/admin/plans/${id}`);
+  return data;
+};
+
+// POST api/admin/promocodes/validate (body names assumed, same as the home one)
+export const validateAdminPromoCode = async ({ code, planId, amount } = {}) => {
+  const payload = { promoCode: String(code || "").trim() };
+  if (planId != null) payload.planId = planId;
+  if (amount != null) payload.amount = amount;
+
+  try {
+    const { data } = await api.post("/admin/promocodes/validate", payload);
+    return toPromoValidation(data);
+  } catch (err) {
+    if (err?.response && err.response.status < 500) {
+      return { isValid: false, message: getApiError(err, "Invalid promo code."), discountAmount: 0, finalAmount: null, raw: null };
+    }
+    throw err;
+  }
+};
+
+// GET api/admin/promocodes – promo codes shown to admins in the Available Offers popup
+// (path assumed: same base as POST /admin/promocodes/validate. Change it if your API differs)
+export const getAdminPromoCodes = async () => {
+  const { data } = await api.get("/admin/promocodes");
+  const list = Array.isArray(data)
+    ? data
+    : data?.promoCodes ?? data?.items ?? data?.data ?? data?.rows ?? [];
+  return list.map(normalizePromo);
+};
+
+/* ---------- SUBSCRIPTION CALCULATE + CHECKOUT ---------- */
+
+// maps calculate / checkout response (camelCase or PascalCase) to one shape
+const toSubscriptionCalc = (raw) => {
+  const d = raw?.data ?? raw?.result ?? raw ?? {};
+
+  // shows the real field names returned by the API (dev only)
+  if (import.meta.env?.DEV) console.debug("[calculate] raw:", d);
+
+  const num = (...names) => {
+    const v = readKey(d, ...names);
+    return v == null || v === "" ? null : Number(v);
+  };
+
+  const originalPrice =
+    num("originalprice", "baseprice", "planprice", "planamount", "originalamount", "subtotal", "price", "amount") ?? 0;
+  const discountAmount = num("discountamount", "discount", "promodiscount") ?? 0;
+  const gstAmount = num("gstamount", "gst", "taxamount", "cgstsgstamount") ?? 0;
+  const otherTaxes = num("othertaxes", "othertaxamount") ?? 0;
+  const total = num("totalamount", "total", "payableamount", "finalamount", "grandtotal") ?? 0;
+
+  const discountPercent =
+    num("discountpercent", "discountpercentage") ??
+    (originalPrice > 0 ? Number(((discountAmount / originalPrice) * 100).toFixed(2)) : 0);
+
+  return {
+    originalPrice,
+    discountAmount,
+    discountPercent,
+    gstAmount,
+    gstPercent: num("gstpercent", "gstrate", "gstpercentage"),
+    otherTaxes,
+    total,
+    isValid: readKey(d, "isvalid", "ispromovalid", "promoapplied") ?? true,
+    message: String(readKey(d, "message", "promomessage") ?? ""),
+    raw: d,
+  };
+};
+
+// POST api/admin/subscription/calculate
+// body: { planId, promoCode }  (promoCode optional)
+export const calculateSubscription = async ({ planId, promoCode } = {}) => {
+  const payload = { planId: Number(planId) || planId };
+  const code = String(promoCode || "").trim();
+  if (code) payload.promoCode = code;
+
+  const { data } = await api.post("/admin/subscription/calculate", payload);
+  return toSubscriptionCalc(data);
+};
+
+// POST api/admin/subscription/checkout
+// body: { planId, promoCode }  -> returns the raw response (order id / payment url etc.)
+export const checkoutSubscription = async ({ planId, promoCode } = {}) => {
+  const payload = { planId: Number(planId) || planId };
+  const code = String(promoCode || "").trim();
+  if (code) payload.promoCode = code;
+
+  const { data } = await api.post("/admin/subscription/checkout", payload);
+  return data?.data ?? data;
+};
+
+/* ---------- RAZORPAY ---------- */
+
+const RAZORPAY_SRC = "https://checkout.razorpay.com/v1/checkout.js";
+
+// Loads checkout.js once; resolves true/false
+export const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (window.Razorpay) return resolve(true);
+
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SRC;
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+
+// POST api/admin/subscription/payments/verify
+export const verifySubscriptionPayment = async ({
+  razorpayOrderId,
+  razorpayPaymentId,
+  razorpaySignature,
+}) => {
+  const { data } = await api.post("/admin/subscription/payments/verify", {
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+  });
+  return data; // { success, message, data }
 };
