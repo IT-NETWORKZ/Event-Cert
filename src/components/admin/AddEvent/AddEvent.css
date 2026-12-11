@@ -867,6 +867,7 @@
   transition: opacity .2s, transform .2s;
 }
 .ae-fab:hover .ae-fab-tip { opacity: 1; transform: none; }
+.ae-fab-survey { top: 243px; }
 @media (max-width: 767px) {
   .ae-fab { right: 14px; bottom: 16px; width: 52px; height: 52px; }
   .ae-fab-tip { display: none; }

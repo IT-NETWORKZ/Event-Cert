@@ -22,6 +22,7 @@ import Schedular from "../pages/Admin/Schedular";
 import StatusReport from "../components/common/StatusReport/StatusReport";
 import Payment from "../components/admin/Payment/Payment";
 import AddEvent from "../components/admin/AddEvent/AddEvent";
+import SurveyFeedback from "../components/admin/AddEvent/SurveyFeedback";
 import AdminEventFeedback from "../components/admin/AddEvent/AdminEventFeedback";
 import AdminParticipate from "../components/admin/AddEvent/AdminParticipate";
 import EventRecipants from "../components/admin/AddEvent/EventRecipants";
@@ -131,6 +132,7 @@ function AppRoutes() {
                     {/* /admin/addevent */}
                     <Route path="addevent" element={<AddEvent />} />
                     <Route path="/admin/event-feedback" element={<AdminEventFeedback />} />
+                    <Route path="/admin/survey-feedback" element={<SurveyFeedback />} />
                     <Route path="admin-participate" element={<AdminParticipate />} />
                     <Route path="event-recipants" element={<EventRecipants />} />
                     <Route path="event-attendance" element={<EventAttendance />} />

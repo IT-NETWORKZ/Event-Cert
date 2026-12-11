@@ -49,7 +49,7 @@ const toEventTime = (value) => {
 // GET one event for the public Event page.
 // Order: GET /home/events/{id}  ->  GET /home/events (list)  ->  GET /admin/events (list, needs login)
 export const getPublicEventById = async (id) => {
-  const unwrap = (d) => d?.data ?? d?.event ?? d?.result ?? d;
+  const unwrap = (d) => d?.eventDetails ?? d?.data ?? d?.event ?? d?.result ?? d;
   const listOf = (d) =>
     Array.isArray(d) ? d : d?.data ?? d?.events ?? d?.items ?? d?.rows ?? [];
   const sameId = (e) =>
@@ -80,6 +80,32 @@ export const getPublicEventById = async (id) => {
   } catch (err) {
     return null;
   }
+};
+
+// public event (GET /home/events or /home/events/{id}) -> the object the /event page reads from router state
+export const formatPublicEvent = (ev) => {
+  // banner field name differs between endpoints (bannerImage / bannerImagePath / bannerUrl ...)
+  const lower = {};
+  Object.keys(ev || {}).forEach((k) => (lower[k.toLowerCase()] = ev[k]));
+  const bannerPath = ["bannerimage", "bannerimagepath", "bannerimageurl", "bannerurl", "banner", "mainbanner"]
+    .map((k) => lower[k])
+    .find((v) => typeof v === "string" && v.trim());
+
+  return {
+  banner: bannerPath ? toImageUrl(bannerPath) : "",
+  id: ev.eventId ?? ev.id,
+  title: ev.eventTitle,
+  date: ev.eventStartDate,
+  endDate: ev.eventEndDate ?? ev.eventCompletionDate,
+  location: [ev.venue, ev.city, ev.state].filter(Boolean).join(", "),
+  state: ev.state,
+  city: ev.city,
+  description: ev.aboutEvent,
+  contactNo: ev.contactNo || ev.contactNumber || ev.contact || "",
+  entry: ev.entryFee,
+  image: ev.image1 ? toImageUrl(ev.image1) : "",
+  qr: ev.qrCodeUrl ? toImageUrl(ev.qrCodeUrl) : "",
+  };
 };
 
 const buildEventForm = (values) => {
@@ -157,6 +183,12 @@ export const getEvents = async () => {
     remainingEvents: data?.remainingEvents ?? null,
     planExpiryDate: data?.planExpiryDate ?? null,
   };
+};
+
+// GET api/admin/events/{id}  -> { success, eventDetails }  (needs the admin token, only the owner can read it)
+export const getEventById = async (id) => {
+  const { data } = await api.get(`/admin/events/${id}`);
+  return data?.eventDetails ?? data?.data ?? data;
 };
 
 export const getSubscriptionPlans = async () => {
@@ -257,9 +289,21 @@ export const getRecipients = async ({ search = "", page = 1, pageSize = 500, isA
   return list.map(toRecipientRow);
 };
 
-// POST api/admin/recipients/{id}/status
+// Recipient status endpoints: try POST first; if the server has no POST route (404/405),
+// fall back to PATCH. This works whichever verb your backend / IIS allows.
+const sendStatusRequest = async (url, body) => {
+  try {
+    return await api.post(url, body);
+  } catch (err) {
+    const code = err?.response?.status;
+    if (code === 404 || code === 405) return api.patch(url, body);
+    throw err;
+  }
+};
+
+// POST (or PATCH) api/admin/recipients/{id}/status
 export const setRecipientStatus = async (id, isActive) => {
-  const { data } = await api.post(`/admin/recipients/${id}/status`, { isActive });
+  const { data } = await sendStatusRequest(`/admin/recipients/${id}/status`, { isActive });
   return data;
 };
 
@@ -298,7 +342,7 @@ const idParts = (ids, size = 500) => {
 export const enableRecipients = async (ids) => {
   let enabled = 0;
   for (const part of idParts(ids)) {
-    const { data } = await api.post("/admin/recipients/bulk/enable", { recipientIds: part });
+    const { data } = await sendStatusRequest("/admin/recipients/bulk/enable", { recipientIds: part });
     enabled += data?.enabled ?? 0;
   }
   return { enabled };
@@ -308,7 +352,7 @@ export const enableRecipients = async (ids) => {
 export const disableRecipients = async (ids) => {
   let disabled = 0;
   for (const part of idParts(ids)) {
-    const { data } = await api.post("/admin/recipients/bulk/disable", { recipientIds: part });
+    const { data } = await sendStatusRequest("/admin/recipients/bulk/disable", { recipientIds: part });
     disabled += data?.disabled ?? 0;
   }
   return { disabled };
