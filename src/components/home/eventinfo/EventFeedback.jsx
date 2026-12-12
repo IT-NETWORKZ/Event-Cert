@@ -9,6 +9,7 @@ import {
   MessageCircle,
   MessagesSquare,
   Send,
+  Star,
 } from "lucide-react";
 import {
   getEventFeedbacks,
@@ -20,14 +21,18 @@ import "./EventFeedback.css";
 
 /* ==========================================================================
    EVENT FEEDBACK  (public)   route: /eventfeedback?nID=5
-   Tab 1  Give Feedback  - name, email, optional mobile, message (reviewed first)
+   Tab 1  Give Feedback  - name, email, star rating, comments (reviewed first)
    Tab 2  View Feedback  - only feedback approved by the organizer
+
+   API:  POST {BaseUrl}/home/event-feedback
+         GET  {BaseUrl}/home/event-feedback/{eventId}   (approved only)
    ========================================================================== */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const MOBILE_RE = /^[6-9]\d{9}$/;
 const MAX = 1000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const EMPTY_FORM = { name: "", email: "", mobile: "", rating: 0, feedback: "" };
 
 const fmtDate = (v) => {
   const d = new Date(v);
@@ -46,7 +51,7 @@ export default function EventFeedback() {
   const [eventTitle, setEventTitle] = useState(location.state?.eventTitle || "");
   const [tab, setTab] = useState("give"); // give | view
 
-  const [form, setForm] = useState({ name: "", email: "", mobile: "", feedback: "" });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -104,6 +109,7 @@ export default function EventFeedback() {
     if (form.name.trim().length < 2) e.name = "Enter your name.";
     if (!EMAIL_RE.test(form.email.trim())) e.email = "Enter a valid email address.";
     if (form.mobile && !MOBILE_RE.test(form.mobile)) e.mobile = "Enter a valid 10-digit mobile number.";
+    if (!form.rating) e.rating = "Please select a rating.";
     if (form.feedback.trim().length < 5) e.feedback = "Please write your feedback.";
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -111,9 +117,16 @@ export default function EventFeedback() {
     setSubmitting(true);
     setSubmitError("");
     try {
-      await submitEventFeedback({ eventId, fullName: form.name, email: form.email, mobile: form.mobile, feedback: form.feedback });
+      await submitEventFeedback({
+        eventId,
+        participantName: form.name,
+        email: form.email,
+        mobile: form.mobile,
+        rating: form.rating,
+        comments: form.feedback,
+      });
       setSent(true);
-      setForm({ name: "", email: "", mobile: "", feedback: "" });
+      setForm(EMPTY_FORM);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setSubmitError(parseAttendanceError(err).message);
@@ -207,6 +220,26 @@ export default function EventFeedback() {
                     {errors.mobile && <small>{errors.mobile}</small>}
                   </div>
 
+                  <div className={`evf-field evf-span ${errors.rating ? "err" : ""}`}>
+                    <label id="evf-rating-label">Rating <em>*</em></label>
+                    <div className="evf-rate" role="radiogroup" aria-labelledby="evf-rating-label">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          role="radio"
+                          aria-checked={form.rating === n}
+                          aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                          className={`evf-rate-btn ${n <= form.rating ? "on" : ""}`}
+                          onClick={() => setField("rating", n)}
+                        >
+                          <Star size={26} />
+                        </button>
+                      ))}
+                    </div>
+                    {errors.rating && <small>{errors.rating}</small>}
+                  </div>
+
                   <div className={`evf-field evf-span ${errors.feedback ? "err" : ""}`}>
                     <label htmlFor="evf-text">Feedback <em>*</em></label>
                     <textarea id="evf-text" rows={5} maxLength={MAX} placeholder="Tell us about your experience…"
@@ -249,16 +282,24 @@ export default function EventFeedback() {
               ) : (
                 <ul className="evf-list">
                   {list.map((f, i) => {
-                    const name = f.fullName || f.name || "Participant";
+                    const name = f.participantName || "Participant";
+                    const r = Number(f.rating) || 0;
                     return (
-                      <li key={f.feedbackId ?? f.id ?? i} className="evf-item">
+                      <li key={f.feedbackId ?? i} className="evf-item">
                         <span className="evf-avatar" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
                         <div className="evf-item-body">
                           <div className="evf-item-top">
                             <b>{name}</b>
-                            <time>{fmtDate(f.createdAt || f.createdOn || f.date)}</time>
+                            <time>{fmtDate(f.createdAt)}</time>
                           </div>
-                          <p>{f.feedback || f.message || f.comment}</p>
+                          {r > 0 && (
+                            <span className="evf-stars" title={`${r} / 5`}>
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <Star key={n} size={14} className={n <= r ? "on" : ""} />
+                              ))}
+                            </span>
+                          )}
+                          <p>{f.comments ?? f.feedback}</p>
                         </div>
                       </li>
                     );

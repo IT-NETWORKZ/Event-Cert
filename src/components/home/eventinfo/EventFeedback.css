@@ -176,3 +176,11 @@
 @media (prefers-reduced-motion: reduce) {
   .evf-page *, .evf-page *::before, .evf-page *::after { animation: none !important; transition: none !important; }
 }
+
+.evf-rate { display: flex; gap: 6px; }
+.evf-rate-btn { background: none; border: 0; padding: 2px; cursor: pointer; color: #b8c4c4; }
+.evf-rate-btn.on { color: #f5a623; }
+.evf-rate-btn.on svg { fill: currentColor; }
+.evf-rate-btn:focus-visible { outline: 2px solid #0f766e; border-radius: 6px; }
+.evf-stars { display: inline-flex; gap: 2px; margin: 2px 0 4px; color: #b8c4c4; }
+.evf-stars .on { color: #f5a623; fill: currentColor; }

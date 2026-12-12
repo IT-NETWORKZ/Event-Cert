@@ -69,6 +69,7 @@ const CARD_TEMPLATE_TYPE = "Greeting";
 const CHANNEL_EMAIL = "Email";
 const CHANNEL_BOTH = "Both";
 const MAX_FILE_MB = 5; // WhatsApp image limit (API limit is 10 MB)
+const MAX_VIDEO_MB = 16; // WhatsApp video limit
 
 // WhatsApp template parameters {{1}} .. {{4}}; {{1}} is always the user's name
 const PARAM_MAX = 4;
@@ -88,14 +89,15 @@ const fillMessage = (message, params) =>
     return v && v.trim() ? v : m;
   });
 
-// uploaded file -> what api/admin/cards + bulk-jobs expect (PNG / JPG / PDF only)
+// uploaded file -> what api/admin/cards + bulk-jobs expect (PNG / JPG / PDF / MP4)
 const getFileKind = (file) => {
   const type = String(file?.type || "").toLowerCase();
   const name = String(file?.name || "").toLowerCase();
   if (type === "image/png" || name.endsWith(".png")) return { format: "PNG", outputType: "Image" };
   if (type === "image/jpeg" || /\.(jpe?g)$/.test(name)) return { format: "JPG", outputType: "Image" };
   if (type === "application/pdf" || name.endsWith(".pdf")) return { format: "PDF", outputType: "PDF" };
-  return null; // video etc. are not supported by the cards / bulk-jobs API
+  if (type === "video/mp4" || name.endsWith(".mp4")) return { format: "MP4", outputType: "Video" };
+  return null;
 };
 
 const toLocalInputValue = (d) => {
@@ -469,6 +471,8 @@ const RecordList = ({ onBack }) => {
           const path = row.original.filePath;
           if (!path) return "-";
           const url = toImageUrl(generatedUrl(path));
+          if (/\.(mp4|3gp)$/i.test(path))
+            return <a href={url} target="_blank" rel="noreferrer" className="us-link">Video</a>;
           return /\.pdf$/i.test(path) ? (
             <a href={url} target="_blank" rel="noreferrer" className="us-link">PDF</a>
           ) : (
@@ -753,12 +757,13 @@ const UploadShare = () => {
     const ids = [...selected].map(Number).filter((n) => n > 0);
 
     // template + parameters are optional: nothing filled -> mail only, filled -> mail + WhatsApp
-    if (!mediaFile) return setStatus({ type: "error", text: "Please choose an image / PDF file." });
+    if (!mediaFile) return setStatus({ type: "error", text: "Please choose an image / PDF / video file." });
     if (!ids.length) return setStatus({ type: "error", text: "Tick at least one user first." });
 
     const kind = getFileKind(mediaFile);
-    if (!kind) return setStatus({ type: "error", text: "Only PNG, JPG or PDF files can be sent. Video sending is not supported by the API yet." });
-    if (mediaFile.size > MAX_FILE_MB * 1024 * 1024) return setStatus({ type: "error", text: `File size should be a maximum of ${MAX_FILE_MB} MB.` });
+    if (!kind) return setStatus({ type: "error", text: "Only PNG, JPG, PDF or MP4 video files can be sent." });
+    const maxMb = kind.outputType === "Video" ? MAX_VIDEO_MB : MAX_FILE_MB;
+    if (mediaFile.size > maxMb * 1024 * 1024) return setStatus({ type: "error", text: `${kind.outputType === "Video" ? "Video" : "File"} size should be a maximum of ${maxMb} MB.` });
 
     let scheduledAt;
     if (scheduleDate) {
@@ -866,7 +871,7 @@ const UploadShare = () => {
   return (
     <div className="us-wrap">
       <div className="us-panel">
-        <PageTitle icon={<FaCloudUploadAlt />} subtitle="Upload an Excel list and share images / PDFs on WhatsApp">Upload &amp; Share</PageTitle>
+        <PageTitle icon={<FaCloudUploadAlt />} subtitle="Upload an Excel list and share images / PDFs / videos on WhatsApp">Upload &amp; Share</PageTitle>
 
         <div className="us-form">
           <div className="us-grid-3">
@@ -952,10 +957,10 @@ const UploadShare = () => {
             </div>
             <div className="us-field">
               <label>
-                <FaImage /> Upload Image / PDF
+                <FaImage /> Upload Image / PDF / Video
               </label>
               <div className="us-inline">
-                <input ref={mediaRef} type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} />
+                <input ref={mediaRef} type="file" accept="image/png,image/jpeg,application/pdf,video/mp4,.mp4" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} />
                 <button type="button" className="us-btn us-btn-primary" onClick={handleSend} disabled={sending}>
                   <FaPaperPlane /> {sending ? "Sending..." : "Send"}
                 </button>
@@ -975,7 +980,7 @@ const UploadShare = () => {
             </div>
             <ul>
               <li>Select a template and fill its parameters to send on Email + WhatsApp. Without parameters the file is sent on Email only.</li>
-              <li>File size should be a maximum of {MAX_FILE_MB} MB (PNG, JPG or PDF).</li>
+              <li>File size should be a maximum of {MAX_FILE_MB} MB for PNG, JPG or PDF, and {MAX_VIDEO_MB} MB for an MP4 video.</li>
               <li>Schedule Date is optional - leave it empty to send now. Use Text3 as a unique ID.</li>
             </ul>
           </div>

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     FaBars,
     FaImages,
@@ -21,6 +22,8 @@ import GreetingLibrary from "./GreetingLibrary";
 import CertificateLibrary from "./CertificateLibrary";
 import PreviewModal from "./PreviewModal";
 import MainHeaderBar from "./MainHeaderBar";
+import PlanRequiredModal from "./PlanRequiredModal";
+import usePlanCheck, { BUY_PLAN_ROUTE } from "./usePlanCheck";
 import Recentlibrary from "./Recentlibrary";
 import {
     getRecent,
@@ -46,6 +49,13 @@ const Sidebar = ({ activeMenu, setActiveMenu, rows = [], selectedRows = [] }) =>
         setCanvasSize,
         setPages,
     } = useCanvas();
+
+    const navigate = useNavigate();
+    const { checkPlan } = usePlanCheck();
+
+    // Buy-plan validation popup (Image / PDF download need an active plan)
+    const [planModal, setPlanModal] = useState({ open: false, message: "" });
+    const planCheckingRef = useRef(false);
 
     const [showPreview, setShowPreview] = useState(false);
     const [showMainMenu, setShowMainMenu] = useState(false);
@@ -375,10 +385,26 @@ const Sidebar = ({ activeMenu, setActiveMenu, rows = [], selectedRows = [] }) =>
                 break;
 
             case "png":
-            case "pdf":
+            case "pdf": {
+                // 1. plan validation first
+                if (planCheckingRef.current) break;
+                planCheckingRef.current = true;
+                let plan;
+                try {
+                    plan = await checkPlan();
+                } finally {
+                    planCheckingRef.current = false;
+                }
+                if (!plan.ok) {
+                    setPlanModal({ open: true, message: plan.message });
+                    break;
+                }
+
+                // 2. active plan -> download as before
                 await handleDownload(id);
                 setActiveMenu(id);
                 break;
+            }
 
             default:
                 setActiveMenu(id);
@@ -515,6 +541,16 @@ const Sidebar = ({ activeMenu, setActiveMenu, rows = [], selectedRows = [] }) =>
                 open={showPreview}
                 onClose={() => setShowPreview(false)}
                 rows={rows}
+            />
+
+            <PlanRequiredModal
+                open={planModal.open}
+                message={planModal.message}
+                onClose={() => setPlanModal({ open: false, message: "" })}
+                onBuy={() => {
+                    setPlanModal({ open: false, message: "" });
+                    navigate(BUY_PLAN_ROUTE);
+                }}
             />
 
             {toast && (

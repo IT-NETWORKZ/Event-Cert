@@ -9,6 +9,7 @@ import {
   MonitorSmartphone,
   Plus,
   X,
+  TriangleAlert,
 } from "lucide-react";
 import "./AddEvent.css";
 import DataTable from "../../common/Table/DataTable";
@@ -32,6 +33,7 @@ const durationOptions = [
 
 const registrationTypes = ["Both", "Individual", "Group"];
 const MAX_DOMAINS = 5;
+const BUY_PLAN_ROUTE = "/admin/buy-plan"; // <-- change to your real "buy / subscription plan" route
 const emptyDomain = { name: "", inchargeName: "", inchargeMobile: "" };
 
 const emptyFormData = {
@@ -233,7 +235,9 @@ const AddEvent = () => {
 
   const [eventsList, setEventsList] = useState([]);
   const [remainingEvents, setRemainingEvents] = useState(null);
-  const [planExpiry, setPlanExpiry] = useState(null);
+  const [planExpiry, setPlanExpiry] = useState(null);       // dd/mm/yyyy (display)
+  const [planExpiryRaw, setPlanExpiryRaw] = useState("");     // yyyy-mm-dd (validation)
+  const [planChecked, setPlanChecked] = useState(false);      // true once the plan info has loaded
   const [qrMap, setQrMap] = useState(readQrStore); // { [eventId]: png data url }
 
   const [tableLoading, setTableLoading] = useState(true);
@@ -244,6 +248,31 @@ const AddEvent = () => {
   const showIndividual = formData.registrationType === "Individual" || formData.registrationType === "Both";
   const showGroup = formData.registrationType === "Group" || formData.registrationType === "Both";
 
+  /* ---------- plan validation (new events only) ---------- */
+  const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  // plan info is known only after the events API has answered successfully
+  // (remainingEvents can be null when there is no plan, so it is not used here)
+  const planLoaded = planChecked;
+
+  // blocks adding a new event: no plan / plan expired / no events left in the plan
+  const planBlock = (() => {
+    if (editingId !== null || !planLoaded) return "";
+    if (!planExpiryRaw) {
+      return "You don't have an active plan. Please buy a plan to add an event.";
+    }
+    if (planExpiryRaw < todayStr()) {
+      return `Your plan expired on ${planExpiry}. Please buy a plan to add an event.`;
+    }
+    if (Number(remainingEvents ?? 0) <= 0) {
+      return "You have used all the events in your plan. Please buy a plan to add more events.";
+    }
+    return "";
+  })();
+
   /* ---------- load events ---------- */
   const loadEvents = useCallback(async () => {
     try {
@@ -252,6 +281,8 @@ const AddEvent = () => {
       setEventsList(list);
       setRemainingEvents(res.remainingEvents);
       setPlanExpiry(res.planExpiryDate ? fmtDate(toDateInput(res.planExpiryDate)) : null);
+      setPlanExpiryRaw(res.planExpiryDate ? toDateInput(res.planExpiryDate) : "");
+      setPlanChecked(true);
       return list;
     } catch (err) {
       console.error("Load Events Error:", err);
@@ -541,6 +572,25 @@ const AddEvent = () => {
     setMessage("");
     setError("");
 
+    // plan validation: subscription must be active and have events left
+    if (planBlock) {
+      setError(planBlock);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    // the event must run inside the plan period
+    if (editingId === null && planExpiryRaw) {
+      const outside =
+        (formData.eventStartDate && formData.eventStartDate > planExpiryRaw) ||
+        (formData.eventCompletionDate && formData.eventCompletionDate > planExpiryRaw);
+      if (outside) {
+        setError(`Event dates must be on or before your plan expiry date (${planExpiry}).`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+    }
+
     // Poster 1 is required when creating a new event
     if (editingId === null && !formData.bannerImage2) {
       setError("Please upload Poster 1 (A3 size).");
@@ -758,6 +808,16 @@ const AddEvent = () => {
               </div>
             </div>
           </div>
+
+          {planBlock && (
+            <div className="plan-warning" role="alert">
+              <TriangleAlert size={18} aria-hidden="true" />
+              <span className="plan-warning-text">{planBlock}</span>
+              <button type="button" className="plan-buy-btn" onClick={() => navigate(BUY_PLAN_ROUTE)}>
+                Buy Plan
+              </button>
+            </div>
+          )}
 
           <div className="form-fields-grid">
             <div className="form-group">
@@ -1078,7 +1138,12 @@ const AddEvent = () => {
           )}
 
           <div className="form-actions">
-            <button type="submit" className="btn-submit-event" disabled={submitting}>
+            <button
+              type="submit"
+              className="btn-submit-event"
+              disabled={submitting || !!planBlock}
+              title={planBlock || undefined}
+            >
               {submitting ? "Saving..." : editingId !== null ? "Update" : "Submit"}
             </button>
             {editingId !== null && (
