@@ -253,26 +253,39 @@ export const submitSurvey = async ({ eventId, fullName, email, mobile, q1, q2, q
 };
 
 /* ==========================================================================
-   EVENT FEEDBACK (public) - Give Feedback / View Feedback tabs
-   !! These two endpoints were NOT in the API notes. Change the two paths
-   !! below to your real ones; nothing else in the page needs to change.
-   GET  /api/home/events/{id}/feedback   -> [ { feedbackId, fullName, feedback, createdAt } ]
-                                            (or { feedbacks | data: [...] }) approved only
-   POST /api/home/events/{id}/feedback   { fullName, email, mobile, feedback }
+   EVENT FEEDBACK
+   Public : POST /api/home/event-feedback
+            GET  /api/home/event-feedback/{eventId}          (approved only)
+   Admin  : GET   /api/admin/events/{eventId}/feedback        (admin JWT)
+            PATCH /api/admin/events/{eventId}/feedback/{feedbackId}/approval  { isApproved }
+   Errors : use parseAttendanceError(err) -> { message, status }
    ========================================================================== */
 export const getEventFeedbacks = async (eventId) => {
-  const { data } = await api.get(`/home/events/${eventId}/feedback`);
-  return Array.isArray(data) ? data : data?.feedbacks ?? data?.data ?? [];
+  const { data } = await api.get(`/home/event-feedback/${eventId}`);
+  return Array.isArray(data) ? data : data?.feedback ?? [];
 };
 
-export const submitEventFeedback = async ({ eventId, fullName, email, mobile, feedback }) => {
-  const { data } = await api.post(`/home/events/${eventId}/feedback`, {
+// mobile is optional
+export const submitEventFeedback = async ({ eventId, participantName, email, mobile, rating, comments }) => {
+  const { data } = await api.post("/home/event-feedback", {
     eventId: Number(eventId),
-    fullName: fullName.trim(),
+    participantName: participantName.trim(),
     email: email.trim(),
-    mobile: mobile || "",
-    feedback: feedback.trim(),
+    mobile: mobile || null,
+    rating: Number(rating),
+    comments: comments.trim(),
   });
+  return data;
+};
+
+// -> { eventTitle, feedback: [...] }
+export const getAdminEventFeedback = async (eventId) => {
+  const { data } = await api.get(`/admin/events/${eventId}/feedback`);
+  return { eventTitle: data?.eventTitle || "", feedback: data?.feedback ?? [] };
+};
+
+export const setAdminFeedbackApproval = async ({ eventId, feedbackId, isApproved }) => {
+  const { data } = await api.patch(`/admin/events/${eventId}/feedback/${feedbackId}/approval`, { isApproved });
   return data;
 };
 
