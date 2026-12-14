@@ -4,6 +4,7 @@ import {
   FaCloudUploadAlt,
   FaFileExcel,
   FaImage,
+  FaVideo,
   FaPaperPlane,
   FaChartBar,
   FaHistory,
@@ -33,6 +34,7 @@ import {
   removeRecipients,
   getWhatsappTemplates,
   saveCardDesign,
+  uploadBulkVideo,
   createBulkJob,
   getBulkJob,
   getBulkJobs,
@@ -89,15 +91,48 @@ const fillMessage = (message, params) =>
     return v && v.trim() ? v : m;
   });
 
-// uploaded file -> what api/admin/cards + bulk-jobs expect (PNG / JPG / PDF / MP4)
+// uploaded file -> what api/admin/cards + bulk-jobs expect (PNG / JPG / PDF only)
 const getFileKind = (file) => {
   const type = String(file?.type || "").toLowerCase();
   const name = String(file?.name || "").toLowerCase();
   if (type === "image/png" || name.endsWith(".png")) return { format: "PNG", outputType: "Image" };
   if (type === "image/jpeg" || /\.(jpe?g)$/.test(name)) return { format: "JPG", outputType: "Image" };
   if (type === "application/pdf" || name.endsWith(".pdf")) return { format: "PDF", outputType: "PDF" };
-  if (type === "video/mp4" || name.endsWith(".mp4")) return { format: "MP4", outputType: "Video" };
   return null;
+};
+
+// Only Text and Text + Video sends do not need a file, but api/admin/bulk-jobs still wants a cardDesignId.
+// A 1x1 transparent PNG is saved once as a design (POST api/admin/cards) and its id is reused.
+const PLACEHOLDER_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";
+const placeholderKey = () => {
+  let uid = "anon";
+  try {
+    uid = JSON.parse(localStorage.getItem("user") || "{}")?.userId || "anon";
+  } catch {
+    /* ignore */
+  }
+  return `us-placeholder-design:${uid}`;
+};
+const getPlaceholderDesignId = async (forceNew = false) => {
+  const key = placeholderKey();
+  if (!forceNew) {
+    const cached = Number(localStorage.getItem(key));
+    if (cached > 0) return cached;
+  }
+  const bin = atob(PLACEHOLDER_PNG);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  const design = await saveCardDesign({
+    blob: new Blob([bytes], { type: "image/png" }),
+    designName: "text-only",
+    fileName: "text-only.png",
+    templateType: CARD_TEMPLATE_TYPE,
+    uploadFormat: "PNG",
+    outputFormat: "PNG",
+    format: "png",
+  });
+  localStorage.setItem(key, String(design.cardDesignId));
+  return design.cardDesignId;
 };
 
 const toLocalInputValue = (d) => {
@@ -624,11 +659,13 @@ const UploadShare = () => {
   const [selected, setSelected] = useState(new Set());
   const [excelFile, setExcelFile] = useState(null);
   const [mediaFile, setMediaFile] = useState(null);
+  const [videoFile, setVideoFile] = useState(null); // Text + Video only
   const [status, setStatus] = useState({ type: "", text: "" }); // import / send messages
   const [sending, setSending] = useState(false);
 
   const excelRef = useRef(null);
   const mediaRef = useRef(null);
+  const videoRef = useRef(null);
   const pollRef = useRef(0);
 
   // ---------- Active recipients (GET api/admin/recipients/active) ----------
@@ -755,15 +792,33 @@ const UploadShare = () => {
   const handleSend = async () => {
     if (sending) return;
     const ids = [...selected].map(Number).filter((n) => n > 0);
+    const sendType = Number(imageType) || 0; // 1 text, 2 image, 3 video, 4 document
 
     // template + parameters are optional: nothing filled -> mail only, filled -> mail + WhatsApp
-    if (!mediaFile) return setStatus({ type: "error", text: "Please choose an image / PDF / video file." });
+    // Only Text / Text + Video (WhatsApp) need NO file: text is sent as it is, video is the one configured on the server
+    const fileNotNeeded = whatsappReady && (sendType === 1 || sendType === 3);
+    if (!mediaFile && !fileNotNeeded) {
+      return setStatus({
+        type: "error",
+        text: sendType === 4 && whatsappReady ? "Please choose the image / PDF to send as a document." : "Please choose an image / PDF file.",
+      });
+    }
     if (!ids.length) return setStatus({ type: "error", text: "Tick at least one user first." });
 
-    const kind = getFileKind(mediaFile);
-    if (!kind) return setStatus({ type: "error", text: "Only PNG, JPG, PDF or MP4 video files can be sent." });
-    const maxMb = kind.outputType === "Video" ? MAX_VIDEO_MB : MAX_FILE_MB;
-    if (mediaFile.size > maxMb * 1024 * 1024) return setStatus({ type: "error", text: `${kind.outputType === "Video" ? "Video" : "File"} size should be a maximum of ${maxMb} MB.` });
+    let kind = null;
+    if (mediaFile) {
+      kind = getFileKind(mediaFile);
+      if (!kind) return setStatus({ type: "error", text: "Only PNG, JPG or PDF files can be sent." });
+      if (mediaFile.size > MAX_FILE_MB * 1024 * 1024) return setStatus({ type: "error", text: `File size should be a maximum of ${MAX_FILE_MB} MB.` });
+    }
+
+    // optional video for Text + Video (without one, the server sends its configured video)
+    const useVideo = whatsappReady && sendType === 3 && !!videoFile;
+    if (useVideo) {
+      const isMp4 = videoFile.type === "video/mp4" || /\.mp4$/i.test(videoFile.name);
+      if (!isMp4) return setStatus({ type: "error", text: "Only an MP4 video can be sent." });
+      if (videoFile.size > MAX_VIDEO_MB * 1024 * 1024) return setStatus({ type: "error", text: `Video size should be a maximum of ${MAX_VIDEO_MB} MB.` });
+    }
 
     let scheduledAt;
     if (scheduleDate) {
@@ -782,31 +837,60 @@ const UploadShare = () => {
     }
     const templateId = sendWhatsapp ? Number(selectedTemplate.id) : 0;
 
+    // Text + Document is sent as a PDF, everything else keeps the format of the chosen file
+    const asPdf = sendWhatsapp && sendType === 4;
+    const outputType = !kind ? "Image" : asPdf ? "PDF" : kind.outputType;
+    const outputFormat = !kind ? "PNG" : asPdf ? "PDF" : kind.format;
+
+    let videoUrl = "";
+    const buildJob = (cardDesignId) => ({
+      videoUrl,
+      cardDesignId,
+      templateId: templateId > 0 ? templateId : null,
+      outputType,
+      outputFormat,
+      channels: sendWhatsapp ? CHANNEL_BOTH : CHANNEL_EMAIL,
+      recipientIds: ids,
+      parameterValues,
+      scheduledAt,
+    });
+
     try {
       setSending(true);
-      setStatus({ type: "", text: "Uploading file..." });
+      let job;
 
-      const design = await saveCardDesign({
-        blob: mediaFile,
-        designName: mediaFile.name.replace(/\.[^.]+$/, "") || "upload",
-        fileName: mediaFile.name,
-        templateType: CARD_TEMPLATE_TYPE,
-        uploadFormat: kind.format,
-        outputFormat: kind.format,
-        format: kind.format.toLowerCase(),
-      });
+      if (useVideo) {
+        setStatus({ type: "", text: "Uploading video..." });
+        videoUrl = await uploadBulkVideo(videoFile); // POST api/admin/videos
+        if (!videoUrl) throw new Error("The video upload did not return a link. Please try again.");
+      }
 
-      setStatus({ type: "", text: `Queueing for ${ids.length} user${ids.length === 1 ? "" : "s"}...` });
-      const job = await createBulkJob({
-        cardDesignId: design.cardDesignId,
-        templateId: templateId > 0 ? templateId : null,
-        outputType: kind.outputType,
-        outputFormat: kind.format,
-        channels: sendWhatsapp ? CHANNEL_BOTH : CHANNEL_EMAIL,
-        recipientIds: ids,
-        parameterValues,
-        scheduledAt,
-      });
+      if (kind) {
+        setStatus({ type: "", text: "Uploading file..." });
+        const design = await saveCardDesign({
+          blob: mediaFile,
+          designName: mediaFile.name.replace(/\.[^.]+$/, "") || "upload",
+          fileName: mediaFile.name,
+          templateType: CARD_TEMPLATE_TYPE,
+          uploadFormat: kind.format,
+          outputFormat,
+          format: kind.format.toLowerCase(),
+        });
+        setStatus({ type: "", text: `Queueing for ${ids.length} user${ids.length === 1 ? "" : "s"}...` });
+        job = await createBulkJob(buildJob(design.cardDesignId));
+      } else {
+        // no file: use the saved 1x1 placeholder design (recreated once if it was deleted)
+        setStatus({ type: "", text: `Queueing for ${ids.length} user${ids.length === 1 ? "" : "s"}...` });
+        try {
+          job = await createBulkJob(buildJob(await getPlaceholderDesignId()));
+        } catch (err) {
+          if (err?.response && err.response.status < 500) {
+            job = await createBulkJob(buildJob(await getPlaceholderDesignId(true)));
+          } else {
+            throw err;
+          }
+        }
+      }
 
       const when = scheduledAt ? ` for ${new Date(scheduledAt).toLocaleString()}` : "";
       setStatus({
@@ -815,7 +899,9 @@ const UploadShare = () => {
       });
       setSelected(new Set());
       setMediaFile(null);
+      setVideoFile(null);
       if (mediaRef.current) mediaRef.current.value = "";
+      if (videoRef.current) videoRef.current.value = "";
 
       if (!scheduledAt && job?.jobId) trackJob(job.jobId); // not for scheduled sends
     } catch (err) {
@@ -833,9 +919,11 @@ const UploadShare = () => {
     setSelected(new Set());
     setExcelFile(null);
     setMediaFile(null);
+    setVideoFile(null);
     setStatus({ type: "", text: "" });
     if (excelRef.current) excelRef.current.value = "";
     if (mediaRef.current) mediaRef.current.value = "";
+    if (videoRef.current) videoRef.current.value = "";
   };
 
   const openReceiver = (r) => {
@@ -871,7 +959,7 @@ const UploadShare = () => {
   return (
     <div className="us-wrap">
       <div className="us-panel">
-        <PageTitle icon={<FaCloudUploadAlt />} subtitle="Upload an Excel list and share images / PDFs / videos on WhatsApp">Upload &amp; Share</PageTitle>
+        <PageTitle icon={<FaCloudUploadAlt />} subtitle="Upload an Excel list and share text, images, PDFs or videos on WhatsApp">Upload &amp; Share</PageTitle>
 
         <div className="us-form">
           <div className="us-grid-3">
@@ -956,15 +1044,31 @@ const UploadShare = () => {
               </div>
             </div>
             <div className="us-field">
-              <label>
-                <FaImage /> Upload Image / PDF / Video
-              </label>
-              <div className="us-inline">
-                <input ref={mediaRef} type="file" accept="image/png,image/jpeg,application/pdf,video/mp4,.mp4" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} />
-                <button type="button" className="us-btn us-btn-primary" onClick={handleSend} disabled={sending}>
-                  <FaPaperPlane /> {sending ? "Sending..." : "Send"}
-                </button>
-              </div>
+              {imageType === "3" ? (
+                <>
+                  <label>
+                    <FaVideo /> Upload Video <small style={{ fontWeight: 400, color: "#6c757d" }}>(MP4, max {MAX_VIDEO_MB} MB - optional)</small>
+                  </label>
+                  <div className="us-inline">
+                    <input ref={videoRef} type="file" accept="video/mp4,.mp4" onChange={(e) => setVideoFile(e.target.files?.[0] || null)} />
+                    <button type="button" className="us-btn us-btn-primary" onClick={handleSend} disabled={sending}>
+                      <FaPaperPlane /> {sending ? "Sending..." : "Send"}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label>
+                    <FaImage /> Upload Image / PDF <small style={{ fontWeight: 400, color: "#6c757d" }}>(not needed for Only Text)</small>
+                  </label>
+                  <div className="us-inline">
+                    <input ref={mediaRef} type="file" accept="image/png,image/jpeg,application/pdf" onChange={(e) => setMediaFile(e.target.files?.[0] || null)} />
+                    <button type="button" className="us-btn us-btn-primary" onClick={handleSend} disabled={sending}>
+                      <FaPaperPlane /> {sending ? "Sending..." : "Send"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
             <div className="us-field">
               <label>
@@ -980,7 +1084,7 @@ const UploadShare = () => {
             </div>
             <ul>
               <li>Select a template and fill its parameters to send on Email + WhatsApp. Without parameters the file is sent on Email only.</li>
-              <li>File size should be a maximum of {MAX_FILE_MB} MB for PNG, JPG or PDF, and {MAX_VIDEO_MB} MB for an MP4 video.</li>
+              <li>Only Text needs no file. Text + Video: choose an MP4 (max {MAX_VIDEO_MB} MB) or leave it empty to send the default video of the server. Image and Document need a PNG, JPG or PDF (max {MAX_FILE_MB} MB).</li>
               <li>Schedule Date is optional - leave it empty to send now. Use Text3 as a unique ID.</li>
             </ul>
           </div>

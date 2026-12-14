@@ -420,6 +420,7 @@ export const createBulkJob = async ({
   recipientIds,
   parameterValues,
   scheduledAt,
+  videoUrl,
 }) => {
   const payload = {
     cardDesignId,
@@ -431,9 +432,22 @@ export const createBulkJob = async ({
     parameterValues: parameterValues || {},
   };
   if (scheduledAt) payload.scheduledAt = scheduledAt;
+  if (videoUrl) payload.videoUrl = videoUrl; // Text + Video: the uploaded MP4 (otherwise the server uses its configured video)
 
   const { data } = await api.post("/admin/bulk-jobs", payload);
   return data; // { jobId, status: "Scheduled" | "Queued", statusUrl }
+};
+
+// POST api/admin/videos (multipart/form-data, field "Video", .mp4 up to 16 MB) -> { success, videoUrl }
+// videoUrl is the public address BhashSMS downloads the video from
+export const uploadBulkVideo = async (file) => {
+  const form = new FormData();
+  form.append("Video", file, file.name);
+  const { data } = await api.post("/admin/videos", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 0, // big files can take a while
+  });
+  return data?.videoUrl ?? data?.url ?? "";
 };
 
 /* ---------- BULK JOB HISTORY + SENT STATUS (Past Records / Sent status pages) ---------- */
