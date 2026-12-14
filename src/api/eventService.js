@@ -254,38 +254,39 @@ export const submitSurvey = async ({ eventId, fullName, email, mobile, q1, q2, q
 
 /* ==========================================================================
    EVENT FEEDBACK
-   Public : POST /api/home/event-feedback
-            GET  /api/home/event-feedback/{eventId}          (approved only)
-   Admin  : GET   /api/admin/events/{eventId}/feedback        (admin JWT)
-            PATCH /api/admin/events/{eventId}/feedback/{feedbackId}/approval  { isApproved }
+   Public : POST /api/home/feedback-of-event/{eventId}
+            GET  /api/home/feedback-of-event/{eventId}            (approved only)
+   Admin  : GET   /api/admin/feedback-of-event?eventId=3          (omit eventId = all my events)
+            PATCH /api/admin/feedback-of-event/{eventId}/{feedbackId}/approval  { isApproved }
    Errors : use parseAttendanceError(err) -> { message, status }
    ========================================================================== */
 export const getEventFeedbacks = async (eventId) => {
-  const { data } = await api.get(`/home/event-feedback/${eventId}`);
-  return Array.isArray(data) ? data : data?.feedback ?? [];
+  const { data } = await api.get(`/home/feedback-of-event/${eventId}`);
+  return Array.isArray(data) ? data : data?.feedback ?? data?.data ?? [];
 };
 
-// mobile is optional
-export const submitEventFeedback = async ({ eventId, participantName, email, mobile, rating, comments }) => {
-  const { data } = await api.post("/home/event-feedback", {
+// mobile is optional. eventId goes in the URL AND the body (the API checks they match)
+export const submitEventFeedback = async ({ eventId, fullName, email, mobile, feedback }) => {
+  const { data } = await api.post(`/home/feedback-of-event/${eventId}`, {
     eventId: Number(eventId),
-    participantName: participantName.trim(),
+    fullName: fullName.trim(),
     email: email.trim(),
-    mobile: mobile || null,
-    rating: Number(rating),
-    comments: comments.trim(),
+    mobile: mobile || "",
+    feedback: feedback.trim(),
   });
   return data;
 };
 
-// -> { eventTitle, feedback: [...] }
-export const getAdminEventFeedback = async (eventId) => {
-  const { data } = await api.get(`/admin/events/${eventId}/feedback`);
-  return { eventTitle: data?.eventTitle || "", feedback: data?.feedback ?? [] };
+// all feedback for the logged-in admin, or one event when eventId is given
+export const getAdminFeedbackOfEvent = async (eventId) => {
+  const { data } = await api.get("/admin/feedback-of-event", {
+    params: eventId ? { eventId } : {},
+  });
+  return Array.isArray(data) ? data : data?.feedback ?? data?.data ?? [];
 };
 
 export const setAdminFeedbackApproval = async ({ eventId, feedbackId, isApproved }) => {
-  const { data } = await api.patch(`/admin/events/${eventId}/feedback/${feedbackId}/approval`, { isApproved });
+  const { data } = await api.patch(`/admin/feedback-of-event/${eventId}/${feedbackId}/approval`, { isApproved });
   return data;
 };
 

@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Eye, EyeOff, Loader2, Mail, MessageSquareText, Phone, Search, Star } from "lucide-react";
+import { AlertCircle, ArrowLeft, CalendarDays, CheckCircle2, Eye, EyeOff, Loader2, Mail, MessageSquareText, Phone, Search } from "lucide-react";
 import { getEvents } from "../../../api/adminService.js";
 import {
-  getAdminEventFeedback,
+  getAdminFeedbackOfEvent,
   setAdminFeedbackApproval,
   parseAttendanceError,
 } from "../../../api/eventService.js"; // adjust the path to match your folder
@@ -15,8 +15,8 @@ import "./AdminEventFeedback.css";
    Approve = shown publicly, Hide = removed from the public page.
 
    API (admin JWT added by axiosClient):
-     GET   /admin/events/{eventId}/feedback
-     PATCH /admin/events/{eventId}/feedback/{feedbackId}/approval  { isApproved }
+     GET   /admin/feedback-of-event?eventId=3      (no eventId = all of this admin's events)
+     PATCH /admin/feedback-of-event/{eventId}/{feedbackId}/approval  { isApproved }
    The API has only isApproved (true/false), so there are two states:
    Public (approved) and Not public (pending or hidden).
    ========================================================================== */
@@ -37,7 +37,6 @@ const AdminEventFeedback = () => {
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [events, setEvents] = useState([]);
-  const [eventsReady, setEventsReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [busyId, setBusyId] = useState("");
@@ -58,43 +57,32 @@ const AdminEventFeedback = () => {
         }));
         setEvents(list.filter((e) => e.id));
       })
-      .catch(() => {})
-      .finally(() => !cancelled && setEventsReady(true));
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // load feedback for the selected event, or for every event when "All Events"
+  // one call: all feedback of this admin's events, or just the selected event
   const loadFeedback = useCallback(async () => {
-    if (!eventsReady) return;
-    const targets =
-      eventFilter === "all" ? events : [{ id: eventFilter, title: events.find((e) => e.id === eventFilter)?.title }];
-
     setLoading(true);
     setLoadError("");
-    const results = await Promise.allSettled(targets.map((t) => getAdminEventFeedback(t.id)));
-
-    const all = [];
-    let failed = 0;
-    let firstErr = "";
-    results.forEach((r, i) => {
-      const t = targets[i];
-      if (r.status === "fulfilled") {
-        r.value.feedback.forEach((f) =>
-          all.push({ ...f, eventId: t.id, eventTitle: r.value.eventTitle || t.title || `Event #${t.id}` })
-        );
-      } else if (r.reason?.response?.status !== 404) {
-        failed += 1; // 404 = no feedback for that event yet
-        if (!firstErr) firstErr = parseAttendanceError(r.reason).message;
-      }
-    });
-
-    all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.feedbackId - a.feedbackId);
-    setItems(all);
-    if (failed) setLoadError(failed === targets.length ? firstErr : `Could not load feedback for ${failed} event(s).`);
-    setLoading(false);
-  }, [eventsReady, eventFilter, events]);
+    try {
+      const list = await getAdminFeedbackOfEvent(eventFilter === "all" ? "" : eventFilter);
+      const all = list.map((f) => ({
+        ...f,
+        eventId: String(f.eventId ?? eventFilter),
+        eventTitle: f.eventTitle || events.find((e) => e.id === String(f.eventId))?.title || `Event #${f.eventId}`,
+      }));
+      all.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0) || b.feedbackId - a.feedbackId);
+      setItems(all);
+    } catch (err) {
+      setItems([]);
+      if (err?.response?.status !== 404) setLoadError(parseAttendanceError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [eventFilter, events]);
 
   useEffect(() => {
     loadFeedback();
@@ -111,7 +99,7 @@ const AdminEventFeedback = () => {
     return items.filter(
       (f) =>
         (statusFilter === "all" || statusOf(f) === statusFilter) &&
-        (!q || [f.participantName, f.email, f.mobile, f.comments, f.feedback].some((v) => String(v || "").toLowerCase().includes(q)))
+        (!q || [f.fullName, f.email, f.mobile, f.feedback].some((v) => String(v || "").toLowerCase().includes(q)))
     );
   }, [items, statusFilter, query]);
 
@@ -228,10 +216,9 @@ const AdminEventFeedback = () => {
           <div className="afb-cards">
             {rows.map((f) => {
               const st = statusOf(f);
-              const r = Number(f.rating) || 0;
               const key = `${f.eventId}-${f.feedbackId}`;
               const busy = busyId === key;
-              const name = f.participantName || "Participant";
+              const name = f.fullName || f.participantName || "Participant";
               return (
                 <article className={`afb-card afb-card-${st}`} key={key}>
                   <div className="afb-card-top">
@@ -244,17 +231,10 @@ const AdminEventFeedback = () => {
                   </div>
 
                   <div className="afb-meta">
-                    {r > 0 && (
-                      <span className="afb-stars" title={`${r} / 5`}>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <Star key={n} size={15} className={n <= r ? "afb-star on" : "afb-star"} />
-                        ))}
-                      </span>
-                    )}
                     {f.createdAt && <span><CalendarDays size={14} /> {fmtDateTime(f.createdAt)}</span>}
                   </div>
 
-                  <p className="afb-text">{f.comments ?? f.feedback}</p>
+                  <p className="afb-text">{f.feedback ?? f.comments}</p>
 
                   {(f.email || f.mobile) && (
                     <div className="afb-contact">
