@@ -4,10 +4,6 @@ import { useAuth } from "../context/AuthContext"; // adjust path
 // "Super Admin", "super_admin", "SuperAdmin" -> "superadmin"
 const norm = (r) => String(r || "").toLowerCase().replace(/[\s_-]/g, "");
 
-/**
- * roles: only these roles are allowed
- * deny:  these roles are blocked, everyone else logged-in is allowed
- */
 function ProtectedRoute({ roles = [], deny = [] }) {
   const { user, isAuthenticated } = useAuth();
   const location = useLocation();

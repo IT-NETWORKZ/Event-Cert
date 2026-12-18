@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import "./Navbar.css";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { logout } from "../../../api/authService"; // Adjust import path to your authService file as needed
+import { getAdminProfile, toImageUrl } from "../../../api/adminService"; // adjust path if needed
 
 import {
     FaBars,
@@ -11,6 +12,15 @@ import {
     FaSignOutAlt
 } from "react-icons/fa";
 
+// finds the profile image field whatever it is called (profileImage, profileImagePath, photo ...)
+const pickImage = (profile) => {
+    if (!profile || typeof profile !== "object") return null;
+    const key = Object.keys(profile).find(
+        (k) => /(image|photo|picture|avatar)/i.test(k) && typeof profile[k] === "string" && profile[k].trim()
+    );
+    return key ? profile[key] : null;
+};
+
 function Navbar({
     collapsed,
     setCollapsed,
@@ -18,9 +28,12 @@ function Navbar({
     setToggled
 }) {
     const [showMenu, setShowMenu] = useState(false);
+    const [profile, setProfile] = useState({ name: "", src: "" });
+    const [imgFailed, setImgFailed] = useState(false);
 
     const menuRef = useRef(null);
     const navigate = useNavigate();
+    const location = useLocation();
 
     useEffect(() => {
         function handleClickOutside(e) {
@@ -41,6 +54,37 @@ function Navbar({
             );
         };
     }, []);
+
+    // load the profile image + name. Runs on page change and when the profile page
+    // fires window.dispatchEvent(new Event("profile-updated")) after saving.
+    useEffect(() => {
+        let cancelled = false;
+
+        const loadProfile = async () => {
+            try {
+                const data = await getAdminProfile();
+                if (cancelled) return;
+                const p = data?.profile ?? data?.data ?? data ?? {};
+                if (import.meta.env?.DEV) console.debug("[admin navbar] profile response:", data);
+
+                const raw = pickImage(p);
+                setImgFailed(false);
+                setProfile({
+                    name: p.fullName || p.name || p.organizationName || "",
+                    src: raw ? `${toImageUrl(raw)}${String(raw).includes("?") ? "&" : "?"}v=${Date.now()}` : "",
+                });
+            } catch (err) {
+                console.error("Profile load error:", err);
+            }
+        };
+
+        loadProfile();
+        window.addEventListener("profile-updated", loadProfile);
+        return () => {
+            cancelled = true;
+            window.removeEventListener("profile-updated", loadProfile);
+        };
+    }, [location.pathname]);
 
     const handleResetPassword = () => {
         setShowMenu(false);
@@ -95,8 +139,18 @@ function Navbar({
                     aria-expanded={showMenu}
                     aria-haspopup="true"
                 >
-                    <span>Welcome User</span>
-                    <FaUserCircle className="user-icon" />
+                    <span>Hello, {profile.name || "User"}!</span>
+
+                    {profile.src && !imgFailed ? (
+                        <img
+                            src={profile.src}
+                            alt="Profile"
+                            className="profile-avatar"
+                            onError={() => setImgFailed(true)}
+                        />
+                    ) : (
+                        <FaUserCircle className="user-icon" />
+                    )}
                 </button>
 
                 {showMenu && (
@@ -132,4 +186,3 @@ function Navbar({
 }
 
 export default Navbar;
-

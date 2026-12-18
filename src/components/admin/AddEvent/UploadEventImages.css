@@ -178,7 +178,7 @@
   border-radius: 12px;
   overflow: hidden;
 }
-.uei-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.uei-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .uei-placeholder { font-size: 12px; font-weight: 600; letter-spacing: .5px; color: #a9b8b6; }
 .uei-remove {
   position: absolute;
@@ -221,7 +221,53 @@
 .uei-btn:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.05); box-shadow: 0 12px 22px rgba(0, 150, 136, .38); }
 .uei-btn:disabled { opacity: .6; cursor: not-allowed; }
 .uei-btn-ghost { color: var(--t-dark); background: var(--t-soft); border: 1px solid var(--t-line); box-shadow: none; }
+/* =====================================================
+   ADD MORE BUTTON (add at the end of UploadEventImages.css)
+   4 boxes show first; each click adds one more row of 4
+===================================================== */
 
+.uei-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.uei-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;                 /* only as wide as it needs */
+  height: 42px;
+  padding: 0 24px;
+  border: 1.5px dashed var(--t);
+  border-radius: 30px;
+  background: var(--t-soft);
+  color: var(--t-dark);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .2s, color .2s, transform .2s, box-shadow .2s;
+}
+
+.uei-more-btn:hover:not(:disabled) {
+  background: var(--t);
+  border-style: solid;
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 16px rgba(0, 150, 136, .25);
+}
+
+.uei-more-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.uei-more-note {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
 /* ---------- responsive ---------- */
 @media (max-width: 1100px) { .uei-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 992px) {

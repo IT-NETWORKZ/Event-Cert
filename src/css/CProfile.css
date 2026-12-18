@@ -15,19 +15,11 @@
 /* Page Header Title & Underline */
 .profile-title {
   color: #1a1a1a;
-  font-size: 1.75rem;
+  font-size: 1.75rem; 
   margin: 0;
 }
 
-.profile-title::after {
-  content: "";
-  display: block;
-  width: 50px;
-  height: 3px;
-  background-color: #2a9d8f;
-  margin: 6px auto 0 auto;
-  border-radius: 2px;
-}
+
 
 /* Edit Button */
 .edit-btn {

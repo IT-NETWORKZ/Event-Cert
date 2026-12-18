@@ -28,8 +28,10 @@ import {
 } from "../../api/adminService";
 import "./PaymentGateway.css";
 import PromoCode from "../common/promocode/PromoCode";
+import { paymentSchema } from "../../validations/payment-validation-schemas";
 
 const GST_RATE = 18;
+
 
 /* ---------- Reusable alert ---------- */
 const ALERT_META = {
@@ -51,7 +53,14 @@ const isAlreadyUsed = (source) =>
 const PaymentAlert = ({ type = "error", title, message, savedText, onClose }) => {
   const meta = ALERT_META[type] || ALERT_META.error;
   const { Icon } = meta;
+const { error } = paymentSchema.validate({
+  agreedToTerms: agreedToTerms,
+});
 
+if (error) {
+  setPayError(error.details[0].message);
+  return;
+}
   return (
     <div
       className={`payment-alert ${type}`}
@@ -283,7 +292,7 @@ const PaymentGateway = () => {
           setPromoStatus("used");
           setPromoMessage(
             result.message ||
-              "This promo code is valid for one-time use only and has already been redeemed."
+            "This promo code is valid for one-time use only and has already been redeemed."
           );
         } else {
           setPromoStatus("error");
@@ -525,9 +534,8 @@ const PaymentGateway = () => {
 
                   <div className="payment-promo-row">
                     <div
-                      className={`payment-promo-input-wrap ${
-                        appliedCode ? "is-applied" : ""
-                      }`}
+                      className={`payment-promo-input-wrap ${appliedCode ? "is-applied" : ""
+                        }`}
                     >
                       <Tag size={17} />
                       <input
@@ -630,7 +638,7 @@ const PaymentGateway = () => {
                 </span>
                 <span>
                   I agree to the{" "}
-                  <a href="/terms-and-conditions">Terms &amp; Conditions</a>
+                  <a href="/termsandconditions">Terms &amp; Conditions</a>
                 </span>
               </label>
 
@@ -645,9 +653,8 @@ const PaymentGateway = () => {
 
               <button
                 type="submit"
-                className={`payment-submit-btn ${ready ? "is-ready" : ""} ${
-                  paying ? "is-loading" : ""
-                }`}
+                className={`payment-submit-btn ${ready ? "is-ready" : ""} ${paying ? "is-loading" : ""
+                  }`}
                 disabled={!agreedToTerms || paying}
               >
                 <span className="btn-shine" aria-hidden="true" />
