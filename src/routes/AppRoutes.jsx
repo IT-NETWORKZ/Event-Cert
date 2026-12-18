@@ -16,7 +16,7 @@ import Profile from "../pages/Admin/Profile";
 import Subscriptionplan from "../components/admin/Subscription/Subscriptionplan";
 import FeedbackForm from "../components/admin/FeedbackForm/FeedbackForm";
 import CustomPlus from "../pages/Admin/CustomPlus";
-import UploadShare from "../pages/Admin/UploadShare"; // adjust the path
+import UploadShare from "../pages/Admin/UploadShare"; 
 
 import Schedular from "../pages/Admin/Schedular";
 import StatusReport from "../components/common/StatusReport/StatusReport";
@@ -33,11 +33,9 @@ import CustomPastRecords from "../components/admin/CustomPlus/CustomPastRecords"
 import CustomRetrieveRecords from "../components/admin/CustomPlus/CustomRetrieveRecords";
 import AForgotPassword from "../pages/Admin/AForgotPassword";
 
-
 import ResetPassword from "../components/admin/ResetPassword/ResetPassword";
 import Verification from "../components/home/footerpages/PopularLinks/Verification/Verification";
 import Preview from "../components/home/footerpages/PopularLinks/Preview/Preview";
-import Terms from "../components/home/footerpages/PopularLinks/T&C/Terms";
 import Shipping from "../components/home/footerpages/PopularLinks/Shipping&Delivery/Shipping";
 import PrivacyPolicy from "../components/home/footerpages/PopularLinks/PrivacyPolicy/PrivacyPolicy";
 import CancellationRefund from "../components/home/footerpages/PopularLinks/Cancellation&Refund/CancellationRefund";
@@ -65,11 +63,12 @@ import AdminTransaction from "../components/cpanel/AdminTransaction/AdminTransac
 import CResetPassword from "../components/cpanel/ResetPassword/CResetPassword";
 import Taxes from "../components/cpanel/Taxes/Taxes";
 import Event from "../components/home/eventinfo/Event";
-import EventFeedback from "../components/home/eventinfo/EventFeedback"; // adjust to where you saved it
-import MarkAttendance from "../components/home/eventinfo/MarkAttendance";   // ✅
+import EventFeedback from "../components/home/eventinfo/EventFeedback"; 
+import MarkAttendance from "../components/home/eventinfo/MarkAttendance";   
 import ProtectedRoute from "../routes/ProtectedRoute";
 import PaymentGateway from "../components/PaymentGateway/PaymentGateway";
 import EventSurvey from "../components/home/eventinfo/EventSurvey";
+import TermsAndConditions from "../components/T&C/TermsAndConditions";
 
 function AppRoutes() {
     return (
@@ -93,7 +92,7 @@ function AppRoutes() {
             {/* Popular Links (footer > Pages) */}
             <Route path="/verify-certificate" element={<Verification />} />
             <Route path="/preview" element={<Preview />} />
-            <Route path="/termsandconditions" element={<Terms />} />
+            <Route path="/termsandconditions" element={<TermsAndConditions />} />
             <Route path="/shippinganddelivery" element={<Shipping />} />
             <Route path="/privacyandpolicy" element={<PrivacyPolicy />} />
             <Route path="/refundprocess" element={<CancellationRefund />} />

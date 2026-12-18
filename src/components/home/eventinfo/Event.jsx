@@ -194,7 +194,15 @@ const initialsOf = (name) =>
 const buildEvent = (picked) => {
   const e = { ...defaultEvent, ...(picked || {}) };
   const [datePart, timePart = "10:00"] = String(e.date || "").split("T");
-  const images = Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : [e.image || makeBanner(e.title || "Event", 0), makeBanner(e.title || "Event", 1)];
+
+  // the gallery on the page shows the POSTERS (Poster 1 + Poster 2) only.
+  // pictures added on "Upload Event Images" are shown in the "View Event Images" modal.
+  const posters =
+    Array.isArray(e.images) && e.images.length ? e.images : [e.image, e.image2].filter(Boolean);
+  const images = posters.length
+    ? posters
+    : [makeBanner(e.title || "Event", 0), makeBanner(e.title || "Event", 1)];
+
   return {
     id: e.id ?? e.eventId ?? 0,
     title: e.title || defaultEvent.title,
@@ -405,12 +413,22 @@ const Event = () => {
   const [params] = useSearchParams();
 
   // opened from the events list -> router state; opened directly / after a refresh -> GET api/home/events/{nID}
+  // If the router state has no poster images, the full event is loaded too, so Poster 1 + Poster 2 always show.
   const [loadedEvent, setLoadedEvent] = useState(null);
-  const event = useMemo(() => buildEvent(location.state?.event ?? loadedEvent), [location.state, loadedEvent]);
-
   const nID = params.get("nID");
+  const stateEvent = location.state?.event;
+  const needsPosters = !stateEvent?.images?.length && !stateEvent?.image2;
+
+  const event = useMemo(() => {
+    const base =
+      stateEvent && needsPosters && loadedEvent
+        ? { ...stateEvent, images: loadedEvent.images }
+        : stateEvent ?? loadedEvent;
+    return buildEvent(base);
+  }, [stateEvent, needsPosters, loadedEvent]);
+
   useEffect(() => {
-    if (location.state?.event || !nID) return undefined;
+    if ((stateEvent && !needsPosters) || !nID) return undefined;
     let cancelled = false;
     getPublicEventById(nID)
       .then((ev) => {
@@ -420,13 +438,15 @@ const Event = () => {
     return () => {
       cancelled = true;
     };
-  }, [location.state, nID]);
+  }, [stateEvent, needsPosters, nID]);
   const qrSrc = useMemo(() => makeQr(event.id + 3), [event.id]);
 
-  // gallery
+  // gallery (posters)
   const [imgIdx, setImgIdx] = useState(0);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [uploaded, setUploaded] = useState([]); // pictures added on "Upload Event Images"
+  const [evImgOpen, setEvImgOpen] = useState(false); // "View Event Images" modal
+  const [evImgIdx, setEvImgIdx] = useState(0);
   const [attQr, setAttQr] = useState(""); // attendance QR of this event
   const [qrOpen, setQrOpen] = useState(false);
   const [profilePreview, setProfilePreview] = useState("");
@@ -520,13 +540,12 @@ const Event = () => {
   // total fee shown above the Book Now button
   const totalFee = event.entry * members.length;
 
-  // banner picture(s) of the event + every picture uploaded for it (placeholder banners are dropped)
-  const images = useMemo(() => {
-    if (!uploaded.length) return event.images;
-    const own = event.images.filter((src) => !String(src).startsWith("data:image/svg+xml"));
-    return [...own, ...uploaded];
-  }, [event.images, uploaded]);
+  // gallery = poster pictures of the event (Poster 1 + Poster 2)
+  const images = event.images;
   const imageCount = images.length;
+
+  // "View Event Images" = pictures uploaded on the "Upload Event Images" page
+  const evImgCount = uploaded.length;
 
   // pictures + attendance QR are kept in this browser (static, no backend)
   const eventKey = event.id || params.get("nID") || 0;
@@ -585,6 +604,8 @@ const Event = () => {
   // new event opened -> start from the first picture / clean form
   useEffect(() => {
     setImgIdx(0);
+    setEvImgIdx(0);
+    setEvImgOpen(false);
     setBannerFailed(false);
     setBannerLoaded(false);
     setGuestOpen(false);
@@ -611,6 +632,27 @@ const Event = () => {
 
   const changeImage = (step) =>
     setImgIdx((i) => (i + step + imageCount) % imageCount);
+
+  // "View Event Images" modal (uploaded event pictures)
+  const changeEvImg = (step) =>
+    setEvImgIdx((i) => (evImgCount ? (i + step + evImgCount) % evImgCount : 0));
+
+  const openEventImages = () => {
+    setEvImgIdx(0);
+    setEvImgOpen(true);
+  };
+
+  useEffect(() => {
+    if (!evImgOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setEvImgOpen(false);
+      if (e.key === "ArrowLeft") changeEvImg(-1);
+      if (e.key === "ArrowRight") changeEvImg(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [evImgOpen, evImgCount]);
 
   const changeGuest = (step) =>
     setGuestIdx((i) => (guestCount ? (i + step + guestCount) % guestCount : 0));
@@ -1038,22 +1080,22 @@ const Event = () => {
             </button>
           </div>
 
-          {/* gallery */}
+          {/* gallery (Poster 1 + Poster 2) */}
           <div className="evp-gallery-area">
             <div className="evp-gallery">
               {imageCount > 1 && (
-                <button type="button" className="evp-arrow evp-prev" onClick={() => changeImage(-1)} aria-label="Previous image">
+                <button type="button" className="evp-arrow evp-prev" onClick={() => changeImage(-1)} aria-label="Previous poster">
                   <ChevronLeft size={18} />
                 </button>
               )}
 
-              <div className="evp-image-box" onClick={() => setGalleryOpen(true)} title="Click to view image">
+              <div className="evp-image-box" onClick={() => setGalleryOpen(true)} title="Click to view poster">
                 <img className="evp-image-bg" src={images[imgIdx]} alt="" aria-hidden="true" />
                 <img className="evp-image-main" src={images[imgIdx]} alt={event.title} />
               </div>
 
               {imageCount > 1 && (
-                <button type="button" className="evp-arrow evp-next" onClick={() => changeImage(1)} aria-label="Next image">
+                <button type="button" className="evp-arrow evp-next" onClick={() => changeImage(1)} aria-label="Next poster">
                   <ChevronRight size={18} />
                 </button>
               )}
@@ -1069,7 +1111,7 @@ const Event = () => {
                     key={`thumb-${i}`}
                     className={i === imgIdx ? "on" : ""}
                     onClick={() => setImgIdx(i)}
-                    aria-label={`Show image ${i + 1}`}
+                    aria-label={`Show poster ${i + 1}`}
                   >
                     <img src={src} alt="" />
                   </button>
@@ -1077,10 +1119,11 @@ const Event = () => {
               </div>
             )}
 
-            <button type="button" className="evp-view-images" onClick={() => setGalleryOpen(true)}>
+            {/* opens the pictures uploaded on "Upload Event Images" in a modal */}
+            <button type="button" className="evp-view-images" onClick={openEventImages}>
               <Images size={16} />
               <span>View Event Images</span>
-              <b>{imageCount}</b>
+              <b>{evImgCount}</b>
             </button>
           </div>
         </div>
@@ -1471,20 +1514,20 @@ const Event = () => {
         </div>
       </div>
 
-      {/* ===== FULLSCREEN EVENT IMAGE ===== */}
+      {/* ===== FULLSCREEN POSTER (click on the gallery) ===== */}
       {galleryOpen && (
         <div className="evp-overlay" onClick={() => setGalleryOpen(false)}>
           <button type="button" className="evp-close" onClick={() => setGalleryOpen(false)} aria-label="Close preview">
             <X size={20} />
           </button>
           {imageCount > 1 && (
-            <button type="button" className="evp-modal-arrow evp-modal-prev" onClick={(e) => { e.stopPropagation(); changeImage(-1); }} aria-label="Previous image">
+            <button type="button" className="evp-modal-arrow evp-modal-prev" onClick={(e) => { e.stopPropagation(); changeImage(-1); }} aria-label="Previous poster">
               <ChevronLeft size={20} />
             </button>
           )}
           <img className="evp-full-img" src={images[imgIdx]} alt={event.title} onClick={(e) => e.stopPropagation()} />
           {imageCount > 1 && (
-            <button type="button" className="evp-modal-arrow evp-modal-next" onClick={(e) => { e.stopPropagation(); changeImage(1); }} aria-label="Next image">
+            <button type="button" className="evp-modal-arrow evp-modal-next" onClick={(e) => { e.stopPropagation(); changeImage(1); }} aria-label="Next poster">
               <ChevronRight size={20} />
             </button>
           )}
@@ -1498,12 +1541,67 @@ const Event = () => {
                     key={`mthumb-${i}`}
                     className={i === imgIdx ? "on" : ""}
                     onClick={() => setImgIdx(i)}
-                    aria-label={`Show image ${i + 1}`}
+                    aria-label={`Show poster ${i + 1}`}
                   >
                     <img src={src} alt="" />
                   </button>
                 ))}
               </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ===== EVENT IMAGES MODAL (pictures from "Upload Event Images") ===== */}
+      {evImgOpen && (
+        <div className="evp-overlay" onClick={() => setEvImgOpen(false)}>
+          <button type="button" className="evp-close" onClick={() => setEvImgOpen(false)} aria-label="Close event images">
+            <X size={20} />
+          </button>
+
+          {evImgCount === 0 ? (
+            <div onClick={(e) => e.stopPropagation()} style={{ color: "#fff", textAlign: "center" }}>
+              <Images size={34} />
+              <p style={{ marginTop: 10 }}>No event images have been uploaded yet.</p>
+            </div>
+          ) : (
+            <>
+              {evImgCount > 1 && (
+                <button type="button" className="evp-modal-arrow evp-modal-prev" onClick={(e) => { e.stopPropagation(); changeEvImg(-1); }} aria-label="Previous image">
+                  <ChevronLeft size={20} />
+                </button>
+              )}
+
+              <img
+                className="evp-full-img"
+                src={uploaded[evImgIdx]}
+                alt={`${event.title} - image ${evImgIdx + 1}`}
+                onClick={(e) => e.stopPropagation()}
+              />
+
+              {evImgCount > 1 && (
+                <button type="button" className="evp-modal-arrow evp-modal-next" onClick={(e) => { e.stopPropagation(); changeEvImg(1); }} aria-label="Next image">
+                  <ChevronRight size={20} />
+                </button>
+              )}
+
+              <div className="evp-modal-counter">{evImgIdx + 1} / {evImgCount}</div>
+
+              {evImgCount > 1 && (
+                <div className="evp-modal-thumbs" onClick={(e) => e.stopPropagation()}>
+                  {uploaded.map((src, i) => (
+                    <button
+                      type="button"
+                      key={`evthumb-${i}`}
+                      className={i === evImgIdx ? "on" : ""}
+                      onClick={() => setEvImgIdx(i)}
+                      aria-label={`Show image ${i + 1}`}
+                    >
+                      <img src={src} alt="" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>
