@@ -23,7 +23,6 @@
 
 .admin-tax-page-container .tax-table-wrap {
   width: 100%;
-  max-width: 1000px;
   min-width: 0;
   overflow: visible;
 }

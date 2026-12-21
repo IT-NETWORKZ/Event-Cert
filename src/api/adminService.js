@@ -35,7 +35,6 @@ export const toImageUrl = (path) => {
 };
 
 /* ---------- EVENTS ---------- */
-
 // "14:30" -> "02:30 PM" (leaves values that already contain AM/PM untouched)
 const toEventTime = (value) => {
   if (!value) return "";
@@ -225,8 +224,6 @@ export const setEventStatus = async (id, enabled) => {
   const { data } = await api.patch(`/admin/events/${id}/status`, { isEnabled: enabled });
   return data;
 };
-
-
 /* ---------- RECIPIENTS (Custom+) ---------- */
 
 // Readable message from an axios error (backend sends plain text, a JSON string, or { message / title })
