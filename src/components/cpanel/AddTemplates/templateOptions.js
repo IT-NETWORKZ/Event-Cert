@@ -13,9 +13,11 @@ export const SEND_TYPES = [
   { value: 6, label: 'Text + Button + Video' },
 ];
 
+// Only EventCert is available. value 4 is sent as templateAdminId.
 // Replace with a real admins API later; value is sent as templateAdminId
 export const ADMINS = [
-  { value: 1, label: 'certwala' },
-  { value: 2, label: 'certificatewala' },
-  { value: 3, label: '1trainee' },
+  { value: 1, label: 'EventCert' },
+  { value: 2, label: 'certwala' }
+  
+ 
 ];

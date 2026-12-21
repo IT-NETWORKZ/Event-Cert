@@ -80,13 +80,32 @@ function DataTable({ columns = [], data = [], onExportExcel, onViewAllDetails })
   const fillerCount =
     pageCount > 1 && rows.length > 0 ? Math.max(0, pageSize - rows.length) : 0;
 
-  const pageNumbers = useMemo(() => {
-    const pages = [];
+ const pageNumbers = useMemo(() => {
+  const pages = [];
+
+  if (pageCount <= 5) {
     for (let i = 0; i < pageCount; i++) {
       pages.push(i);
     }
-    return pages;
-  }, [pageCount]);
+  } else if (currentPage < 4) {
+    // First five pages
+    for (let i = 0; i < 5; i++) {
+      pages.push(i);
+    }
+  } else {
+    // First page + current page range + last page
+    pages.push(0);
+
+    const start = Math.max(1, currentPage - 1);
+    const end = Math.min(pageCount - 2, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+      pages.push(i);
+    }
+  }
+
+  return pages;
+}, [pageCount, currentPage]);
 
   return (
     <div className="table-wrapper container-fluid">
@@ -293,20 +312,52 @@ function DataTable({ columns = [], data = [], onExportExcel, onViewAllDetails })
               </button>
             </li>
 
-            {pageNumbers.map((pageIdx) => (
-              <li
-                key={pageIdx}
-                className={`page-item ${currentPage === pageIdx ? "active" : ""}`}
-              >
-                <button
-                  type="button"
-                  className="page-link custom-page-btn"
-                  onClick={() => table.setPageIndex(pageIdx)}
-                >
-                  {pageIdx + 1}
-                </button>
-              </li>
-            ))}
+        {/* Page Numbers */}
+{pageNumbers.map((pageIdx, index) => (
+  <React.Fragment key={pageIdx}>
+    {/* Show dots when pages are skipped */}
+    {index > 0 && pageIdx - pageNumbers[index - 1] > 1 && (
+      <li className="page-item disabled">
+        <span className="page-link custom-page-btn">
+          ...
+        </span>
+      </li>
+    )}
+
+    <li
+      className={`page-item ${
+        currentPage === pageIdx ? "active" : ""
+      }`}
+    >
+      <button
+        type="button"
+        className="page-link custom-page-btn"
+        onClick={() => table.setPageIndex(pageIdx)}
+      >
+        {pageIdx + 1}
+      </button>
+    </li>
+  </React.Fragment>
+))}
+
+{/* Last Page */}
+{pageCount > 5 && currentPage < pageCount - 3 && (
+  <>
+    <li className="page-item disabled">
+      <span className="page-link custom-page-btn">...</span>
+    </li>
+
+    <li className="page-item">
+      <button
+        type="button"
+        className="page-link custom-page-btn"
+        onClick={() => table.setPageIndex(pageCount - 1)}
+      >
+        {pageCount}
+      </button>
+    </li>
+  </>
+)}
 
             <li className={`page-item ${!table.getCanNextPage() ? "disabled" : ""}`}>
               <button

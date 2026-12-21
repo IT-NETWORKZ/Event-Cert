@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Check, Layers, Image as ImageIcon, Type, MessageSquare, Hash, Shield, RotateCcw, Send, X } from 'lucide-react';
 import './AddTemplates.css';
 import AddTemplateTable from './AddTemplateTable';
@@ -115,6 +115,18 @@ const CAddTemplates = () => {
     setError('');
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  // All admins from the static list + any extra admin ids already used by saved templates
+  const adminOptions = useMemo(() => {
+    const extra = [
+      ...new Set(
+        templates
+          .map((t) => Number(pickField(t, 'templateAdminId', 'adminId')))
+          .filter((n) => Number.isFinite(n) && n > 0 && !ADMINS.some((a) => a.value === n))
+      ),
+    ].map((id) => ({ value: id, label: `Admin ${id}` }));
+    return [...ADMINS, ...extra];
+  }, [templates]);
 
   // Bring form top into view whenever a global message appears
   useEffect(() => {
@@ -400,7 +412,7 @@ const CAddTemplates = () => {
                   style={invalidStyle('selectedAdmin')}
                 >
                   <option value="">-- Select Admin --</option>
-                  {ADMINS.map((a) => (
+                  {adminOptions.map((a) => (
                     <option key={a.value} value={a.value}>{a.label}</option>
                   ))}
                 </select>
@@ -444,4 +456,4 @@ const CAddTemplates = () => {
   );
 };
 
-export default CAddTemplates;
+export default CAddTemplates; 
