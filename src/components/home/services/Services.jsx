@@ -12,7 +12,12 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-// Local images from src/assets/home/rimg (adjust the path if this file moves).
+// Explicit Event Promotion assets (replace with your exact filenames if they differ)
+import promoImg1 from "../../../assets/img/EventCert_Promotion_01_Tech_Summit.jpg";
+import promoImg2 from "../../../assets/img/EventCert_Promotion_02_Skill_Workshop.jpg";
+import promoImg3 from "../../../assets/img/EventCert_Promotion_03_Campus_Fest.jpg";
+
+// Fallback glob map for remaining tabs (4–10)
 const localImages = import.meta.glob(
   "../../../assets/home/rimg/*.{png,jpg,jpeg,webp,avif,svg}",
   { eager: true, import: "default" }
@@ -27,7 +32,12 @@ Object.entries(localImages).forEach(([path, url]) => {
 
 const osImg = (n) => imageMap[`os${n}`]; // undefined when the file is not in the folder
 
-// Which OS images belong to which service. Re-arrange the numbers freely.
+const resolveImage = (entry) => {
+  if (typeof entry === "string") return entry;
+  return osImg(entry);
+};
+
+// Event Promotion uses explicit file paths; other services keep numeric OS keys.
 const services = [
   {
     id: "promo",
@@ -41,7 +51,7 @@ const services = [
       "Easy to customize for each event",
       "Consistent look across every promotion",
     ],
-    images: [1, 2, 3],
+    images: [promoImg1, promoImg2, promoImg3],
   },
   {
     id: "invite",
@@ -101,6 +111,7 @@ function Services() {
   const service = services[active];
   const list = service.images;
   const current = list[imgIdx];
+  const currentSrc = resolveImage(current);
   const Icon = service.icon;
 
   const openService = (i) => {
@@ -121,8 +132,9 @@ function Services() {
   };
 
   const step = (dir) => setImgIdx((i) => (i + dir + list.length) % list.length);
-  const markFailed = (n) => setFailed((p) => ({ ...p, [n]: true }));
-  const isMissing = (n) => failed[n] || !osImg(n);
+  const failKey = typeof current === "string" ? current : `os-${current}`;
+  const markFailed = (key) => setFailed((p) => ({ ...p, [key]: true }));
+  const isMissing = !currentSrc || failed[failKey];
 
   return (
     <section id="services" className="svc-section">
@@ -226,18 +238,18 @@ function Services() {
           {/* stage */}
           <div className="svc-stage" ref={stageRef}>
             <div className="svc-view">
-              {isMissing(current) ? (
+              {isMissing ? (
                 <div className="svc-missing">Image not available</div>
               ) : (
-                <div className="svc-slide" key={`${service.id}-${current}`}>
+                <div className="svc-slide" key={`${service.id}-${failKey}`}>
                   <span
                     className="svc-bg"
-                    style={{ backgroundImage: `url(${osImg(current)})` }}
+                    style={{ backgroundImage: `url(${currentSrc})` }}
                   />
                   <img
-                    src={osImg(current)}
+                    src={currentSrc}
                     alt={`${service.title} sample ${imgIdx + 1}`}
-                    onError={() => markFailed(current)}
+                    onError={() => markFailed(failKey)}
                   />
                 </div>
               )}
@@ -293,3 +305,4 @@ function Services() {
 }
 
 export default Services;
+
