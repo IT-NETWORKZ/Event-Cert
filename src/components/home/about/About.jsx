@@ -2,13 +2,12 @@ import "./About.css";
 import { useNavigate } from "react-router-dom";
 import { Check } from "lucide-react";
 import Button from "../../common/button/Button";
-import { getCertificateImageUrl } from "../../../api/homeService"; // adjust path if your services folder is elsewhere
 
-// Live folder images (/home/rimg -> about1.png, about2.png), built from the same IMAGE_BASE_URL as the certificates
-const aboutImg1 = getCertificateImageUrl("about1");
-const aboutImg2 = getCertificateImageUrl("about2");
+// Explicit local images (update the extension/path if your files differ)
+import aboutImg1 from "../../../assets/img/EventCert_About_01_Digital_Event_Experience.jpg";
+import aboutImg2 from "../../../assets/img/EventCert_About_02_Personalized_Creatives.jpg";
 
-// If an image is missing on the server, hide it instead of showing a broken icon
+// If an image is missing or fails to load, hide it instead of showing a broken icon
 const hideIfBroken = (e) => {
   e.currentTarget.parentElement.style.display = "none";
 };
@@ -21,7 +20,7 @@ function About() {
       <section className="about-section">
         <div className="container">
           <div className="row align-items-center gy-5">
-            {/* LEFT - images from the live folder */}
+            {/* LEFT - explicit local images */}
             <div className="col-lg-5">
               <div className="about-showcase">
                 <span className="about-deco about-deco-ring"></span>
@@ -110,3 +109,4 @@ function About() {
 }
 
 export default About;
+

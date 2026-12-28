@@ -2,11 +2,11 @@ import "./Hero.css";
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import hero1 from "../../../assets/img/Homeimg1.avif";
-import hero2 from "../../../assets/img/Homeimg2.jpg";
-import hero3 from "../../../assets/img/Homeimg3.jpg";
-import hero4 from "../../../assets/img/Homeimg4.jpg";
-import hero5 from "../../../assets/img/Homeimg5.avif";
+import hero1 from "../../../assets/img/EventCert_01_Digital_Event_Management.jpg";
+import hero2 from "../../../assets/img/EventCert_02_Ready_Designs.jpg";
+import hero3 from "../../../assets/img/EventCert_03_Bulk_Personalized_Sharing.jpg";
+import hero4 from "../../../assets/img/EventCert_04_Bulk_Personalized_Downloads.jpg";
+import hero5 from "../../../assets/img/EventCert_05_Quick_Share.jpg";
 import LoginCard from "../../common/Login/LoginCard";
 import { useAuth } from "../../../context/AuthContext";
 
