@@ -179,4 +179,10 @@ export const togglePlanStatus = async (planId, currentStatus) => {
   return data;
 };
 
+// SuperAdmin - Get all admins list
+export const getSuperAdminAdmins = async () => {
+  const { data } = await api.get("/superadmin/admins");
+  return data;
+};
+
 
