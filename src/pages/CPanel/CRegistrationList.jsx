@@ -1,194 +1,86 @@
 import React, { useEffect, useMemo, useState } from "react";
 import DataTable from "../../components/common/Table/DataTable";
-import { getSuperAdminAdmins } from "../../api/authService"; // update path if needed
+import { getAdmins, setAdminStatus } from "../../api/adminListApi"; // adjust path if needed
 import "../../css/CRegistrationList.css";
 
-
-const fmt = (iso) => {
-  if (!iso) return "";
-  const [y, m, d] = String(iso).split("T")[0].split("-");
-  return d && m && y ? `${d}-${m}-${y}` : iso;
+const statusLabel = (enabled) => {
+  if (enabled === null) return "Unknown";
+  return enabled ? "Enabled" : "Disabled";
 };
 
-// age from the date of birth
-const ageOf = (iso) => {
-  if (!iso) return "";
-  const dob = new Date(iso);
-  if (Number.isNaN(dob.getTime())) return "";
-  const now = new Date();
-  let age = now.getFullYear() - dob.getFullYear();
-  const m = now.getMonth() - dob.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
-  return age;
-};
+const errorMessage = (err) =>
+  err?.response?.data?.message || err?.message || "Something went wrong.";
 
-// Map API `admins` objects to the table's expected fields
-const mapAdminRows = (admins = []) =>
-  admins.map((a, idx) => ({
-    id: a.userId ?? idx + 1,
-    regDate: a.createdAt || a.registrationDate || "",
-    eventCount: a.eventCount ?? 0,
-    cardCount: a.cardCount ?? a.certificateCount ?? 0,
-    customCount: a.customCount ?? 0,
-    prefix: a.prefix || "",
-    name: a.fullName || "",
-    designation: a.designation || "",
-    email: a.email || "",
-    mobile: a.phoneNumber || "",
-    dob: a.dob || "",
-    org: a.organizationName || "",
-    department: a.department || "",
-    city: a.city || "",
-    profileImageUrl: a.profileImageUrl || null,
-    nBit: Boolean(a.nBit),
-    enabled: a.isProfileCreated ?? true,
-  }));
+const center = (width) => ({ className: "text-center", width });
 
 const CRegistrationList = () => {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    const fetchAdmins = async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const res = await getSuperAdminAdmins();
-        if (!active) return;
-        const list = Array.isArray(res?.admins) ? res.admins : [];
-        setRows(mapAdminRows(list));
-      } catch (err) {
-        if (!active) return;
-        setError(
-          err?.response?.data?.message || err?.message || "Failed to load admins."
-        );
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
+    getAdmins()
+      .then((list) => active && setRows(list))
+      .catch((err) => active && setError(errorMessage(err)))
+      .finally(() => active && setLoading(false));
 
-    fetchAdmins();
     return () => {
       active = false;
     };
   }, []);
 
-  const toggleStatus = (id) => {
-    // TODO: call your enable / disable API here
-    setRows((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r))
-    );
-  };
+  const columns = useMemo(() => {
+    const toggleStatus = async (admin) => {
+      const next = !admin.enabled;
+      setBusyId(admin.id);
+      setError("");
+      try {
+        await setAdminStatus(admin.id, next);
+        setRows((prev) => prev.map((r) => (r.id === admin.id ? { ...r, enabled: next } : r)));
+      } catch (err) {
+        setError(errorMessage(err));
+      } finally {
+        setBusyId(null);
+      }
+    };
 
-  const columns = useMemo(
-    () => [
+    return [
       {
         id: "srNo",
         header: "Sr. No.",
         enableSorting: false,
         cell: ({ row }) => row.index + 1,
-        meta: { className: "text-center", width: "80px" },
+        meta: center("80px"),
       },
-      {
-        accessorKey: "regDate",
-        header: "Registration Date",
-        cell: ({ getValue }) => fmt(getValue()),
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        accessorKey: "eventCount",
-        header: "Event Count",
-        meta: { className: "text-center", width: "110px" },
-      },
-      {
-        accessorKey: "cardCount",
-        header: "Certificate / Cards Count",
-        meta: { className: "text-center", width: "170px" },
-      },
-      {
-        accessorKey: "customCount",
-        header: "Custom Cards Count",
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        id: "name",
-        header: "Name",
-        accessorFn: (r) => `${r.prefix || ""} ${r.name || ""}`.trim(),
-        cell: ({ getValue }) => (
-          <button
-            type="button"
-            className="crl-name"
-            onClick={() => console.log("Open profile", getValue())}
-          >
-            {getValue()}
-          </button>
-        ),
-        meta: { className: "text-center", width: "190px" },
-      },
-      {
-        accessorKey: "designation",
-        header: "Designation",
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        accessorKey: "email",
-        header: "Email Id",
-        meta: { className: "text-center", width: "270px" },
-      },
-      {
-        accessorKey: "mobile",
-        header: "Mobile No.",
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        accessorKey: "dob",
-        header: "DOB",
-        cell: ({ getValue }) => fmt(getValue()),
-        meta: { className: "text-center", width: "130px" },
-      },
-      {
-        id: "age",
-        header: "Age",
-        accessorFn: (r) => ageOf(r.dob),
-        meta: { className: "text-center", width: "80px" },
-      },
-      {
-        accessorKey: "org",
-        header: "Org. Name",
-        meta: { className: "text-center", width: "170px" },
-      },
-      {
-        accessorKey: "department",
-        header: "Department",
-        meta: { className: "text-center", width: "200px" },
-      },
-      {
-        accessorKey: "city",
-        header: "City",
-        meta: { className: "text-center", width: "130px" },
-      },
+      { accessorKey: "firstName", header: "First Name", meta: center("180px") },
+      { accessorKey: "lastName", header: "Last Name", meta: center("180px") },
+      { accessorKey: "email", header: "Email Id", meta: center("280px") },
+      { accessorKey: "mobile", header: "Mobile No.", meta: center("170px") },
       {
         id: "status",
         header: "Status",
-        accessorFn: (r) => (r.enabled ? "Enabled" : "Disabled"),
-        cell: ({ row }) => (
-          <button
-            type="button"
-            className={`crl-status ${row.original.enabled ? "on" : "off"}`}
-            onClick={() => toggleStatus(row.original.id)}
-            title="Click to change status"
-          >
-            {row.original.enabled ? "Enabled" : "Disabled"}
-          </button>
-        ),
-        meta: { className: "text-center", width: "130px" },
+        accessorFn: (r) => statusLabel(r.enabled),
+        cell: ({ row }) => {
+          const admin = row.original;
+          return (
+            <button
+              type="button"
+              className={`crl-status ${admin.enabled ? "on" : "off"}`}
+              onClick={() => toggleStatus(admin)}
+              disabled={busyId !== null || admin.enabled === null}
+              title="Click to change status"
+            >
+              {busyId === admin.id ? "Saving..." : statusLabel(admin.enabled)}
+            </button>
+          );
+        },
+        meta: center("130px"),
       },
-    ],
-    []
-  );
+    ];
+  }, [busyId]);
 
   const handleExportExcel = () => {
     // TODO: connect your export-to-Excel logic
@@ -204,21 +96,17 @@ const CRegistrationList = () => {
           <div className="crl-line"></div>
         </div>
 
+        {error && <div className="alert alert-danger">{error}</div>}
+
         {/* Table card */}
         <div className="crl-card">
-          <div className="table-responsive-scroll-wrapper">
-            {loading ? (
-              <div className="p-4 text-center">Loading admins...</div>
-            ) : error ? (
-              <div className="p-4 text-center text-danger">{error}</div>
-            ) : (
-              <DataTable
-                columns={columns}
-                data={rows}
-                onExportExcel={handleExportExcel}
-              />
-            )}
-          </div>
+          {loading ? (
+            <div className="text-center py-5">Loading...</div>
+          ) : (
+            <div className="table-responsive-scroll-wrapper">
+              <DataTable columns={columns} data={rows} onExportExcel={handleExportExcel} />
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -55,14 +55,29 @@ export const getTemplates = async () => {
 //   return data;
 // };
 
-// PATCH /superadmin/templates/{id}/status   body: { nBit: true | false }
+// POST /superadmin/templates/{id}/status   body: { nBit: true | false }
 export const setTemplateStatus = async (id, enabled) => {
   const numericId = Number(id);
   if (!Number.isInteger(numericId) || numericId <= 0) {
     throw new Error(`Invalid template id: ${id}`);
   }
-  const { data } = await api.patch(`/superadmin/templates/${numericId}/status`, { nBit: !!enabled });
+  const { data } = await api.post(`/superadmin/templates/${numericId}/status`, { nBit: !!enabled });
   return data; // { success, templateId, nBit, message }
+};
+
+// POST /superadmin/plans/{id}/status   body: { isActive: true | false }
+export const setPlanStatus = async (id, isActive) => {
+  const { data } = await api.post(`/superadmin/plans/${id}/status`, { isActive: !!isActive });
+  return data;
+};
+
+const toggleStatus = async (plan) => {
+  try {
+    await setPlanStatus(plan.planId, !plan.isActive);
+    await loadPlans(); // your existing function that fetches the list
+  } catch (err) {
+    alert(err.response?.data?.message || "Could not update status.");
+  }
 };
 
 /* ---------- PLANS (api/superadmin/templates-admin) ---------- */

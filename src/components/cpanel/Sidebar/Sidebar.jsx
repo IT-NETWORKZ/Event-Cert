@@ -1,8 +1,7 @@
-
 import React from "react";
 import "./Sidebar.css";
 import logo from "../../../assets/img/logo_EventCert.png";
-import Button from "../../common/button/Button";
+import Button from "../../common/button/Button"
 
 import {
   ProSidebarProvider,
@@ -15,6 +14,7 @@ import {
 import {
   FaThLarge,
   FaFile,
+  FaCalendarDay,
   FaPhoneAlt,
   FaList,
   FaGift,
@@ -30,6 +30,12 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
   const location = useLocation();
 
   const isActive = (path) => location.pathname === path;
+  const isSubMenuActive = (paths) => paths.some((path) => location.pathname === path);
+
+  const categorySubPaths = [
+    "/cpanel/category/addcategory",
+    "/cpanel/category/adddraft",
+  ];
 
   return (
     <ProSidebarProvider>
@@ -61,21 +67,16 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
               className="sidebar-close-btn"
               onClick={() => setToggled(false)}
               aria-label="Close Menu"
-            />
+            ></Button>
           )}
         </div>
 
         {/* Menu */}
         <Menu className="sidebar-menu">
-
           <MenuItem
             icon={<FaThLarge />}
             component={<NavLink to="/cpanel/dashboard" />}
-            className={
-              isActive("/cpanel/dashboard") || isActive("/cpanel")
-                ? "active-item"
-                : ""
-            }
+            className={isActive("/cpanel/dashboard") || isActive("/cpanel") ? "active-item" : ""}
           >
             Home
           </MenuItem>
@@ -104,12 +105,20 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             Add Plans
           </MenuItem>
 
+          {/* <MenuItem
+            icon={<FaCalendarDay />}
+            component={<NavLink to="/cpanel/addevent" />}
+            className={isActive("/cpanel/addevent") ? "active-item" : ""}
+          >
+            Add Event
+          </MenuItem> */}
+
           <MenuItem
             icon={<FaGift />}
             component={<NavLink to="/cpanel/promocode" />}
             className={isActive("/cpanel/promocode") ? "active-item" : ""}
           >
-            Add Promo Code
+            Add promo Code
           </MenuItem>
 
           <MenuItem
@@ -120,37 +129,29 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             Add Template
           </MenuItem>
 
+          {/* CATEGORY SUBMENU */}
           <SubMenu
             icon={<FaGraduationCap />}
             label="Category"
+            className={isSubMenuActive(categorySubPaths) ? "active-submenu" : ""}
+            /* Force solid brown background on floating popup portal */
             rootStyles={{
-              ["& .ps-submenu-content"]: {
-                backgroundColor: collapsed
-                  ? "#60b0a9 !important"
-                  : "transparent",
+              ['& .ps-submenu-content']: {
+                backgroundColor: collapsed ? ' #60b0a9 !important' : 'transparent',
               },
             }}
           >
             <MenuItem
               icon={<FaGraduationCap />}
               component={<NavLink to="/cpanel/category/addcategory" />}
-              className={
-                isActive("/cpanel/category/addcategory")
-                  ? "active-item"
-                  : ""
-              }
+              className={isActive("/cpanel/category/addcategory") ? "active-item" : ""}
             >
               Add Category
             </MenuItem>
-
             <MenuItem
               icon={<FaGraduationCap />}
               component={<NavLink to="/cpanel/category/adddraft" />}
-              className={
-                isActive("/cpanel/category/adddraft")
-                  ? "active-item"
-                  : ""
-              }
+              className={isActive("/cpanel/category/adddraft") ? "active-item" : ""}
             >
               Add Draft
             </MenuItem>
@@ -171,7 +172,6 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
           >
             Taxes
           </MenuItem>
-
         </Menu>
       </Sidebar>
     </ProSidebarProvider>
