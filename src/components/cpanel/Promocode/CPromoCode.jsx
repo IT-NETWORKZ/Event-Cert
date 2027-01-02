@@ -3,13 +3,10 @@ import { ChevronDown, Check } from "lucide-react";
 
 import "./PromoCode.css"; // if your file is still named PromoCode.css, change this line
 import Button from "../../common/button/Button";
-import DataTable from "../../common/Table/DataTable";
+import PromoCodeTable from "./PromoCodeTable"; // adjust the path if needed
 import {
-  getPromoCodes,
   getPlanOptions,
   createPromoCode,
-  setPromoVisibility,
-  setPromoCodeStatus,
   apiErrorMessage,
 } from "../../../api/superAdminService"; // adjust the path to where superadminservice.js is
 import PromoCode from "../../common/promocode/PromoCode";
@@ -23,13 +20,6 @@ const emptyForm = {
   planIds: [], // selected plan ids
   validityStart: "",
   expireDate: "",
-};
-
-// 2026-10-16 -> 16/10/2026
-const fmt = (iso) => {
-  if (!iso) return "";
-  const [y, m, d] = iso.split("-");
-  return `${d}/${m}/${y}`;
 };
 
 const sameId = (a, b) => String(a) === String(b);
@@ -50,9 +40,6 @@ const FieldError = ({ message }) =>
   - A new promo code is saved as Hide + Disabled until it is set to Show.
 */
 const CPromoCode = () => {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [formData, setFormData] = useState(emptyForm);
   const [planOptions, setPlanOptions] = useState([]); // [{ id, label }] from GET /superadmin/promocodes/plans
   const [plansLoading, setPlansLoading] = useState(true);
@@ -61,7 +48,7 @@ const CPromoCode = () => {
   const [error, setError] = useState(""); // server / general error
   const [fieldErrors, setFieldErrors] = useState({}); // Joi validation errors per field
   const [submitting, setSubmitting] = useState(false);
-  const [pending, setPending] = useState({}); // { "<id>:<key>": true } while a toggle request is running
+  const [refreshKey, setRefreshKey] = useState(0); // +1 reloads the table
   const dropRef = useRef(null);
 
   // red border for an invalid input
@@ -75,24 +62,6 @@ const CPromoCode = () => {
       names.forEach((n) => delete next[n]);
       return next;
     });
-
-  /* ---------- load list ---------- */
-  const loadRows = useCallback(async () => {
-    setLoadError("");
-    try {
-      const list = await getPromoCodes();
-      // newest first
-      setRows(list.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id - a.id));
-    } catch (err) {
-      setLoadError(apiErrorMessage(err, "Could not load promo codes."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadRows();
-  }, [loadRows]);
 
   /* ---------- load plans for the dropdown: GET /superadmin/promocodes/plans ---------- */
   const loadPlans = useCallback(async () => {
@@ -123,158 +92,6 @@ const CPromoCode = () => {
       document.removeEventListener("touchstart", close);
     };
   }, []);
-
-  /* ---------- toggle Status (isEnabled) / Visible (visibilityType 1 or 2) ---------- */
-  const toggle = useCallback(
-    async (row, key) => {
-      const lock = `${row.id}:${key}`;
-      if (pending[lock]) return;
-
-      const next = !row[key];
-
-      // a code that does not work (Hide) can not have its card shown
-      if (key === "enabled" && next && !row.visible) {
-        setLoadError("Set Visible Status to Show before enabling this promo code.");
-        return;
-      }
-
-      // what changes on screen right away: Hide also turns Status to Disabled
-      const changes =
-        key === "visible" && !next ? { visible: false, enabled: false } : { [key]: next };
-      const patchRow = (values) =>
-        setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...values } : r)));
-
-      setPending((p) => ({ ...p, [lock]: true }));
-      patchRow(changes);
-      setLoadError("");
-
-      try {
-        if (key === "enabled") {
-          await setPromoCodeStatus(row.id, next, row.visible); // PATCH /{id}/status
-        } else {
-          await setPromoVisibility(row.id, next); // PUT /{id}: Show -> 2, Hide -> 1 (and Disabled)
-        }
-        await loadRows(); // reload so the table shows what the server stored
-      } catch (err) {
-        patchRow({ enabled: row.enabled, visible: row.visible }); // rollback
-        console.error("TOGGLE PROMO ERROR:", err?.response?.status, err?.response?.data);
-        setLoadError(apiErrorMessage(err, "Could not update the promo code."));
-      } finally {
-        setPending((p) => {
-          const { [lock]: _done, ...rest } = p;
-          return rest;
-        });
-      }
-    },
-    [pending, loadRows]
-  );
-
-  const columns = useMemo(
-    () => [
-      {
-        id: "srNo",
-        header: "Sr.No",
-        enableSorting: false,
-        cell: ({ row }) => row.index + 1,
-        meta: { className: "text-center", width: "90px" },
-      },
-      {
-        accessorKey: "date",
-        header: "Date",
-        cell: ({ getValue }) => fmt(getValue()),
-        meta: { className: "text-center", width: "130px" },
-      },
-      {
-        accessorKey: "promoCode",
-        header: "Promo Code",
-        cell: ({ getValue }) => <b className="pc-code">{getValue()}</b>,
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        accessorKey: "discount",
-        header: "Discount (%)",
-        cell: ({ getValue }) => `${Number(getValue()).toFixed(4)}%`,
-        meta: { className: "text-center", width: "140px" },
-      },
-      {
-        accessorKey: "promoType",
-        header: "Assign Type",
-        meta: { className: "text-center", width: "130px" },
-      },
-      {
-        accessorKey: "plan",
-        header: "Plan Type",
-        cell: ({ row }) => {
-          const names = row.original.planNames?.length ? row.original.planNames : [row.original.plan];
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-              {names.map((n, i) => (
-                <span key={`${n}-${i}`}>{n}</span>
-              ))}
-            </div>
-          );
-        },
-        meta: { className: "text-start", width: "300px" },
-      },
-      {
-        id: "validity",
-        header: "Validity Period",
-        accessorFn: (r) => `${fmt(r.validityStart)} to ${fmt(r.expireDate)}`,
-        meta: { className: "text-center", width: "230px" },
-      },
-      {
-        id: "status",
-        header: "Status",
-        accessorFn: (r) => (r.enabled ? "Enabled" : "Disabled"),
-        cell: ({ row }) => {
-          const r = row.original;
-          const blocked = !r.enabled && !r.visible; // Hide code: must be set to Show first
-          return (
-            <button
-              type="button"
-              className={`pc-pill ${r.enabled ? "on" : "off"}`}
-              onClick={() => toggle(r, "enabled")}
-              disabled={!!pending[`${r.id}:enabled`] || blocked}
-              title={
-                blocked
-                  ? "Set Visible Status to Show before enabling"
-                  : r.enabled
-                  ? "Enabled: promo card is shown to users. Click to disable"
-                  : "Disabled: promo card is not shown to users. Click to enable"
-              }
-            >
-              <i></i>
-              {r.enabled ? "Enabled" : "Disabled"}
-            </button>
-          );
-        },
-        meta: { className: "text-center", width: "150px" },
-      },
-      {
-        id: "visible",
-        header: "Visibile Status",
-        accessorFn: (r) => (r.visible ? "Show" : "Hide"),
-        cell: ({ row }) => (
-          <button
-            type="button"
-            className={`pc-pill ${row.original.visible ? "on" : "hide"}`}
-            onClick={() => toggle(row.original, "visible")}
-            disabled={!!pending[`${row.original.id}:visible`]}
-            title={
-              row.original.visible
-                ? "Show: promo code works. Click to hide (also disables the card)"
-                : "Hide: promo code does not work. Click to show"
-            }
-          >
-            <i></i>
-            {row.original.visible ? "Show" : "Hide"}
-          </button>
-        ),
-        meta: { className: "text-center", width: "160px" },
-      },
-    ],
-    [toggle, pending]
-  );
 
   /* ---------- plan dropdown ---------- */
   // names of the selected plans, in the same order as planIds
@@ -351,7 +168,7 @@ const CPromoCode = () => {
         visible: false,
       });
       handleReset();
-      await loadRows(); // reload so the new row has its real id, date and plan names
+      setRefreshKey((k) => k + 1); // reload so the new row has its real id, date and plan names
     } catch (err) {
       console.error("CREATE PROMO ERROR:", err?.response?.status, err?.response?.data);
       setError(apiErrorMessage(err, "Could not add the promo code."));
@@ -360,8 +177,8 @@ const CPromoCode = () => {
     }
   };
 
-  const handleExportExcel = () => {
-    // TODO: connect your export-to-Excel logic (rows holds the current table data)
+  const handleExportExcel = (rows) => {
+    // TODO: connect your export-to-Excel logic (rows = current table data)
     console.log("Export promo codes", rows);
   };
 
@@ -558,29 +375,7 @@ const CPromoCode = () => {
       </div>
 
       {/* ================= TABLE ================= */}
-      <div className="pc-table-card">
-        <div className="pc-head">
-          <h2 className="pc-title">Promo Code Details</h2>
-          <div className="pc-underline"></div>
-        </div>
-
-        {loadError && (
-          <p className="pc-error" role="alert">
-            {loadError}{" "}
-            <button type="button" onClick={loadRows} style={{ textDecoration: "underline", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>
-              Retry
-            </button>
-          </p>
-        )}
-
-        <div className="pc-scroll">
-          {loading ? (
-            <p style={{ padding: "16px", textAlign: "center" }}>Loading promo codes...</p>
-          ) : (
-            <DataTable columns={columns} data={rows} onExportExcel={handleExportExcel} />
-          )}
-        </div>
-      </div>
+      <PromoCodeTable refreshKey={refreshKey} onExportExcel={handleExportExcel} />
     </div>
   );
 };

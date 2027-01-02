@@ -71,15 +71,6 @@ export const setPlanStatus = async (id, isActive) => {
   return data;
 };
 
-const toggleStatus = async (plan) => {
-  try {
-    await setPlanStatus(plan.planId, !plan.isActive);
-    await loadPlans(); // your existing function that fetches the list
-  } catch (err) {
-    alert(err.response?.data?.message || "Could not update status.");
-  }
-};
-
 /* ---------- PLANS (api/superadmin/templates-admin) ---------- */
 export const createPlan = async (values) => {
   const payload = {
@@ -176,7 +167,7 @@ const toPlanOption = (p) => {
   const id = p.id ?? p.planId ?? p.planID ?? p.templateAdminId ?? p.value;
 
   // a ready-made name wins
-  const direct = p.label ?? p.planName ?? p.name ?? p.displayName ?? p.text ?? p.planTitle;
+  const direct = p.displayName ?? p.label ?? p.planName ?? p.name ?? p.text ?? p.planTitle;
   if (direct) return { id, label: String(direct) };
 
   // otherwise build it: "<title> - <duration value> <unit>"
@@ -301,7 +292,10 @@ export const normalizePromo = (p, planMap = {}, createdMap = {}, savedPlans = {}
   //  3. plan names saved in this browser when the code was created
   //  4. a plain text plan field, else "All Plans"
   let planNames = [];
-  if (Array.isArray(p.plans) && p.plans.length) {
+  if (Array.isArray(p.planDetails) && p.planDetails.length) {
+    // sent by GET /superadmin/promocodes; same text as the dropdown
+    planNames = p.planDetails.map((x) => `${x.planName} - ${x.durationValue} ${x.durationUnit}`);
+  } else if (Array.isArray(p.plans) && p.plans.length) {
     planNames = p.plans.map((x) => toPlanOption(x).label);
   } else if (Array.isArray(p.planNames) && p.planNames.length) {
     planNames = p.planNames;
@@ -416,9 +410,7 @@ const buildPutBody = (current, changes = {}) => {
   return body;
 };
 
-// Show / Hide: PUT /{id} with the stored record and only the visibility changed (Show = 2, Hide = 1)
-// Hide = the code does not work, so toPromoPayload also saves it as Disabled (card not shown).
-// Show = the code works; Status (Enabled / Disabled) stays as it was.
+// Show / Hide
 export const setPromoVisibility = async (id, visible) => {
   const current = await fetchCurrentPromo(id);
   const body = buildPutBody(current, { visible: !!visible });
@@ -426,39 +418,22 @@ export const setPromoVisibility = async (id, visible) => {
   return data;
 };
 
-// Enable / Disable: PATCH /{id}/status
-// The stored Show/Hide value is read from the server and sent back unchanged, so changing the status
-// can never flip a code between Show and Hide. `visible` is only used if the server sends no visibility.
+// Enable / Disable
 export const setPromoCodeStatus = async (id, enabled, visible) => {
   const current = await fetchCurrentPromo(id);
   const storedVisible = readVisible(current);
   const finalVisible = storedVisible !== undefined ? storedVisible : visible === true;
 
-  // a code that does not work (Hide) can not have its card shown
   if (enabled && !finalVisible) {
     throw new Error("Set Visible Status to Show before enabling this promo code.");
   }
 
-  const body = {
+  const { data } = await api.post(`/superadmin/promocodes/${id}/status`, {
     isActive: !!enabled,
     isEnabled: !!enabled,
     visibilityType: visFromVisible(finalVisible),
-  };
-
-  try {
-    const { data } = await api.patch(`/superadmin/promocodes/${id}/status`, body);
-    return data;
-  } catch (err) {
-    // the server has no PATCH status route: fall back to a full update
-    if ([404, 405, 415].includes(err?.response?.status)) {
-      const { data } = await api.put(
-        `/superadmin/promocodes/${id}`,
-        buildPutBody(current, { enabled: !!enabled, visible: finalVisible })
-      );
-      return data;
-    }
-    throw err;
-  }
+  });
+  return data;
 };
 
 // readable message from an axios error (also lists validation errors)
