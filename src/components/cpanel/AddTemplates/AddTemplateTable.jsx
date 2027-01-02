@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import DataTable from '../../common/Table/DataTable';
 import './AddTemplateTable.css';
 import { SEND_TYPES, ADMINS } from './templateOptions';
-import { getTemplateId } from './templateUtils';
-import { getTemplates } from '../../../api/superAdminService.js'; // adjust path if needed
+import { getTemplateId, pickField as pick, isTrue } from './templateUtils';
+import { getTemplates, setTemplateStatus } from '../../../api/superAdminService.js'; // adjust path if needed
 
 const LIMIT = 50; // Text longer than this gets Read more / Read less
 
@@ -71,21 +71,6 @@ const StatusCell = ({ initial, onChange }) => {
   );
 };
 
-// case-insensitive field lookup: works for templateName / TemplateName / template_name
-const pick = (obj, ...keys) => {
-  const map = {};
-  Object.keys(obj || {}).forEach((k) => {
-    map[k.toLowerCase().replace(/_/g, '')] = obj[k];
-  });
-  for (const k of keys) {
-    const v = map[k.toLowerCase().replace(/_/g, '')];
-    if (v !== undefined && v !== null) return v;
-  }
-  return undefined;
-};
-
-const isTrue = (v) => [true, 1, '1', 'true', 'True', 'TRUE'].includes(v);
-
 // Admin name for the "User Name" column (shows the admin name, not the id)
 const adminNameOf = (t) => {
   const apiName = pick(t, 'adminName', 'templateAdminName', 'userName');
@@ -102,7 +87,6 @@ const normalizeTemplate = (t, index) => {
   const enabled = pick(t, 'isEnabled', 'nBit', 'enabled', 'isActive', 'status');
   return {
     id: getTemplateId(t) ?? index,
-    // admin name: use the name from the API if it sends one, else look up templateAdminId in ADMINS
     userName: adminNameOf(t),
     name: pick(t, 'templateName', 'name') ?? '',
     utilityType: type === 1 ? 'Yes' : '-',
@@ -111,7 +95,7 @@ const normalizeTemplate = (t, index) => {
     message: pick(t, 'message', 'templateMessage', 'messageText') ?? '',
     withUserName: isTrue(pick(t, 'withUserName', 'isWithUserName')) ? 'Yes' : 'No',
     withParameters: pick(t, 'noOfParameters', 'parameterCount', 'paramCount') ?? 0,
-    enabled: enabled === undefined ? true : isTrue(enabled) || enabled === true,
+    enabled: enabled === undefined ? true : isTrue(enabled),
     raw: t,
   };
 };
@@ -130,6 +114,7 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
     try {
       const list = await getTemplates();
       setFetched(list);
+      setStatusOverrides({}); // server values are the latest
     } catch (err) {
       console.error('Load Templates Error:', err, err.response?.data);
       setError(getErrorMessage(err, 'Failed to load templates.'));
@@ -140,16 +125,10 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
 
   useEffect(() => {
     if (selfFetch) load();
-  }, [selfFetch, load]);
+  }, [selfFetch, load, refreshKey]);
 
   const source = selfFetch ? fetched : templates;
   const loading = selfFetch ? fetching : !!loadingProp;
-
-  useEffect(() => {
-    if (Array.isArray(source) && source.length) {
-      console.log('Template row from API (check field names):', source[0]);
-    }
-  }, [source]);
 
   // newest first, so a freshly added row is always on page 1
   const tableData = useMemo(
@@ -166,7 +145,7 @@ const AddTemplateTable = ({ templates, loading: loadingProp, onEdit, onToggleSta
   );
 
   // changes whenever a row is added or removed -> DataTable remounts with fresh data, back on page 1
-const tableKey = `${tableData.length}-${tableData[0]?.id ?? 'none'}-${refreshKey}`;
+  const tableKey = `${tableData.length}-${tableData[0]?.id ?? 'none'}-${refreshKey}`;
 
   // called by StatusCell; throws on failure so the button can roll back
   const changeStatus = async (row, next) => {
@@ -182,6 +161,7 @@ const tableKey = `${tableData.length}-${tableData[0]?.id ?? 'none'}-${refreshKey
 
     try {
       if (onToggleStatus) await onToggleStatus(row.raw, next, realId);
+      else await setTemplateStatus(realId, next); // POST /superadmin/templates/{id}/status
       setStatusOverrides((prev) => ({ ...prev, [row.id]: next }));
     } catch (err) {
       setStatusError(getErrorMessage(err, 'Failed to update status.'));

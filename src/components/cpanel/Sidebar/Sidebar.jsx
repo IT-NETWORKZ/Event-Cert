@@ -14,7 +14,6 @@ import {
 import {
   FaThLarge,
   FaFile,
-  FaAward,
   FaCalendarDay,
   FaPhoneAlt,
   FaList,
@@ -23,7 +22,6 @@ import {
   FaCashRegister,
   FaStackExchange,
   FaGraduationCap,
-  FaUserPlus,
 } from "react-icons/fa";
 
 import { NavLink, useLocation } from "react-router-dom";
@@ -34,14 +32,9 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
   const isActive = (path) => location.pathname === path;
   const isSubMenuActive = (paths) => paths.some((path) => location.pathname === path);
 
-  const certSubPaths = [
-    "/cpanel/certificate/profile",
-    "/cpanel/certificate/add-category",
-    "/cpanel/certificate/add-draft",
-    "/cpanel/certificate/select-letterhead",
-    "/cpanel/certificate/add-participants",
-    "/cpanel/certificate/history",
-    "/cpanel/certificate/referral-registrations",
+  const categorySubPaths = [
+    "/cpanel/category/addcategory",
+    "/cpanel/category/adddraft",
   ];
 
   return (
@@ -104,69 +97,6 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             Registration List
           </MenuItem>
 
-          {/* CERTIFICATE SUBMENU */}
-          <SubMenu
-            icon={<FaAward />}
-            label="Certificate"
-            className={isSubMenuActive(certSubPaths) ? "active-submenu" : ""}
-            /* Force solid brown background on floating popup portal */
-            rootStyles={{
-              ['& .ps-submenu-content']: {
-                backgroundColor: collapsed ? ' #60b0a9 !important' : 'transparent',
-              },
-            }}
-          >
-            <MenuItem
-              icon={<FaGraduationCap />}
-              component={<NavLink to="/cpanel/profiledetails" />}
-              className={isActive("/cpanel/profiledetails") ? "active-item" : ""}
-            >
-              Profile
-            </MenuItem>
-            {/* <MenuItem
-              icon={<FaGraduationCap />}
-              component={<NavLink to="/cpanel/certificate/add-category" />}
-              className={isActive("/cpanel/certificate/add-category") ? "active-item" : ""}
-            >
-              Add Category
-            </MenuItem>
-            <MenuItem
-              icon={<FaGraduationCap  />}
-              component={<NavLink to="/cpanel/certificate/add-draft" />}
-              className={isActive("/cpanel/certificate/add-draft") ? "active-item" : ""}
-            >
-              Add Draft
-            </MenuItem> */}
-            <MenuItem
-              icon={<FaGraduationCap />}
-              component={<NavLink to="/cpanel/certificate/select-letterhead" />}
-              className={isActive("/cpanel/certificate/select-letterhead") ? "active-item" : ""}
-            >
-              Select Letterhead
-            </MenuItem>
-            <MenuItem
-              icon={<FaGraduationCap />}
-              component={<NavLink to="/cpanel/certificate/add-participants" />}
-              className={isActive("/cpanel/certificate/add-participants") ? "active-item" : ""}
-            >
-              Add Participants
-            </MenuItem>
-            <MenuItem
-              icon={<FaGraduationCap />}
-              component={<NavLink to="/cpanel/certificate/history" />}
-              className={isActive("/cpanel/certificate/history") ? "active-item" : "" }
-            >
-              Admin Certificate History
-            </MenuItem>
-            <MenuItem
-              icon={<FaUserPlus />}
-              component={<NavLink to="/cpanel/certificate/referral-registrations" />}
-              className={isActive("/cpanel/certificate/referral-registrations") ? "active-item" : ""}
-            >
-              Referral Registrations
-            </MenuItem>
-          </SubMenu>
-
           <MenuItem
             icon={<FaFile />}
             component={<NavLink to="/cpanel/addplans" />}
@@ -199,34 +129,32 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             Add Template
           </MenuItem>
 
+          {/* CATEGORY SUBMENU */}
           <SubMenu
             icon={<FaGraduationCap />}
             label="Category"
-            className={isSubMenuActive(certSubPaths) ? "active-submenu" : ""}
+            className={isSubMenuActive(categorySubPaths) ? "active-submenu" : ""}
             /* Force solid brown background on floating popup portal */
             rootStyles={{
               ['& .ps-submenu-content']: {
                 backgroundColor: collapsed ? ' #60b0a9 !important' : 'transparent',
               },
             }}
-          >  
-
-          <MenuItem
-              icon={<FaGraduationCap  />}
+          >
+            <MenuItem
+              icon={<FaGraduationCap />}
               component={<NavLink to="/cpanel/category/addcategory" />}
               className={isActive("/cpanel/category/addcategory") ? "active-item" : ""}
             >
               Add Category
             </MenuItem>
             <MenuItem
-              icon={<FaGraduationCap  />}
+              icon={<FaGraduationCap />}
               component={<NavLink to="/cpanel/category/adddraft" />}
               className={isActive("/cpanel/category/adddraft") ? "active-item" : ""}
             >
               Add Draft
             </MenuItem>
-
-
           </SubMenu>
 
           <MenuItem

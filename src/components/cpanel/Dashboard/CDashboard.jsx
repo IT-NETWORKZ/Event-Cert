@@ -4,96 +4,83 @@ import confetti from "canvas-confetti";
 import { Modal } from "bootstrap";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
-import { useLocation } from "react-router-dom";
+import { useLocation, NavLink } from "react-router-dom";
 import {
   FaCalendarAlt,
   FaDraftingCompass,
-  FaLayerGroup,
-  FaCity,
-  FaGlobeAmericas,
   FaCreditCard,
   FaCommentAlt,
-  FaFileContract,
   FaUserAlt,
+  FaUsers,
   FaFacebookMessenger,
   FaMailBulk,
-  FaCertificate,
 } from "react-icons/fa";
-import { NavLink } from "react-router-dom";
 import Button from "../../common/button/Button";
 import PromoCode from "../../common/promocode/PromoCode";
+import { getDashboardCounts } from "../../../api/dashboardApi"; // adjust path if needed
+
+// undefined = loading, null = API failed
+const formatValue = (value) => {
+  if (value === undefined) return "...";
+  if (value === null) return "—";
+  return value.toLocaleString("en-IN");
+};
 
 const Dashboard = () => {
   const location = useLocation();
   const [showProfilePopup, setShowProfilePopup] = useState(false);
-
-  const dashboardData = {
-    eventsUsed: 2450,
-    designs: "20000+",
-    categories: "500+",
-    certificates: 120500,
-    cities: 185,
-    countries: 35,
-    eventStock: 150,
-    certificateStock: 5000,
-  };
+  const [counts, setCounts] = useState({});
 
   const cards = [
     {
-      title: "Admin Registrations",
-      value: dashboardData.eventsUsed,
-      icon: <FaUserAlt />,
+      title: "Total Registrations",
+      value: counts.registrations,
+      icon: <FaUsers />,
       theme: "card-theme-teal",
     },
     {
-      title: "No. of Events",
-      value: dashboardData.eventsUsed,
-      icon: <FaCalendarAlt />,
+      title: "Admin Registrations",
+      value: counts.adminRegistrations,
+      icon: <FaUserAlt />,
       theme: "card-theme-success",
     },
     {
-      title: "Certificates / Cards Design",
-      value: dashboardData.designs,
-      icon: <FaDraftingCompass />,
+      title: "No. of Events",
+      value: counts.events,
+      icon: <FaCalendarAlt />,
       theme: "card-theme-error",
     },
     {
-      title: "Active Categories",
-      value: dashboardData.categories,
-      icon: <FaLayerGroup />,
+      title: "Certificates / Cards Design",
+      value: counts.cardDesigns,
+      icon: <FaDraftingCompass />,
       theme: "card-theme-teal",
     },
     {
       title: "Feedback",
-      value: dashboardData.certificates,
+      value: counts.feedback,
       icon: <FaFacebookMessenger />,
       theme: "card-theme-success",
     },
     {
-      title: "Total Certificates / Cards Generated",
-      value: dashboardData.certificates,
-      icon: <FaCertificate />,
-      theme: "card-theme-error",
-    },
-    {
-      title: "Cities Serviced",
-      value: dashboardData.cities,
-      icon: <FaCity />,
-      theme: "card-theme-teal",
-    },
-    {
-      title: "Countries Reached",
-      value: dashboardData.countries,
-      icon: <FaGlobeAmericas />,
-      theme: "card-theme-success",
-    },
-    {
       title: "Certificates / Cards Generated Mail",
-      value: dashboardData.eventStock,
+      value: counts.emailCards,
       icon: <FaMailBulk />,
       theme: "card-theme-error",
     },
   ];
+
+  useEffect(() => {
+    let active = true;
+
+    getDashboardCounts().then((data) => {
+      if (active) setCounts(data);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (location.pathname !== "/admin/dashboard") return;
@@ -163,12 +150,12 @@ const Dashboard = () => {
       <section className="dashboard-wrapper">
         <div className="container-fluid dashboard-container">
           <div className="row g-4">
-            {cards.map((card, index) => (
-              <div className="col-12 col-sm-6 col-lg-3 d-flex" key={index}>
+            {cards.map((card) => (
+              <div className="col-12 col-sm-6 col-lg-4 d-flex" key={card.title}>
                 <div className={`premium-card ${card.theme} w-100`}>
                   <div className="card-icon">{card.icon}</div>
                   <div className="card-content">
-                    <h3>{card.value.toLocaleString("en-IN")}</h3>
+                    <h3>{formatValue(card.value)}</h3>
                     <p>{card.title}</p>
                   </div>
                 </div>
