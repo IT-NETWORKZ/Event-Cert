@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle2, ExternalLink, ImagePlus, Loader2, UploadCloud, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, ExternalLink, ImagePlus, Loader2, Plus, UploadCloud, X } from "lucide-react";
 import { getEvents, toImageUrl } from "../../../api/adminService";
 import {
   MAX_IMAGES,
@@ -11,8 +11,13 @@ import {
 } from "../../../api/eventImagesStore";
 import "./UploadEventImages.css";
 
+const STEP = 4; // boxes shown at first, and added by every "Add More" click (one row of 4)
 const emptySlots = () => Array.from({ length: MAX_IMAGES }, () => ({ src: "", name: "", key: 0 }));
 const ALLOWED = ["image/png", "image/jpeg"];
+
+// how many boxes to show for N saved pictures: at least 4, always in full rows of 4
+const boxesFor = (savedCount) =>
+  Math.min(MAX_IMAGES, Math.max(STEP, Math.ceil(savedCount / STEP) * STEP));
 
 const errText = (err, fallback) => {
   const data = err?.response?.data;
@@ -21,8 +26,8 @@ const errText = (err, fallback) => {
 
 /* ==========================================================================
    Upload Event Images
-   1) pick an event   2) choose up to 12 pictures (small preview in the same box)
-   3) "Upload All Images"  -> they appear on the Event page (next / previous)
+   1) pick an event   2) choose pictures (4 boxes at first, "Add More" adds 4 more, up to 12)
+   3) "Upload All Images"  -> they show in "View Event Images" on the Event page
    Static: pictures are kept in this browser (IndexedDB), no backend.
    ========================================================================== */
 const UploadEventImages = () => {
@@ -33,6 +38,7 @@ const UploadEventImages = () => {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventId, setEventId] = useState(params.get("eventId") || "");
   const [slots, setSlots] = useState(emptySlots);
+  const [visibleCount, setVisibleCount] = useState(STEP);
   const [hadSaved, setHadSaved] = useState(false);
   const [loadingImages, setLoadingImages] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,6 +76,7 @@ const UploadEventImages = () => {
   useEffect(() => {
     if (!eventId) {
       setSlots(emptySlots());
+      setVisibleCount(STEP);
       setHadSaved(false);
       return undefined;
     }
@@ -82,6 +89,7 @@ const UploadEventImages = () => {
         next[i] = { src, name: `Uploaded image ${i + 1}`, key: 0 };
       });
       setSlots(next);
+      setVisibleCount(boxesFor(saved.length));
       setHadSaved(saved.length > 0);
       setLoadingImages(false);
     });
@@ -90,6 +98,8 @@ const UploadEventImages = () => {
 
   const event = useMemo(() => events.find((e) => e.id === eventId) || null, [events, eventId]);
   const filled = slots.filter((s) => s.src).length;
+  const canAddMore = visibleCount < MAX_IMAGES;
+  // const nextAdd = Math.min(STEP, MAX_IMAGES - visibleCount);
 
   const handleSelect = (e) => {
     const id = e.target.value;
@@ -97,6 +107,8 @@ const UploadEventImages = () => {
     setMsg({ type: "", text: "" });
     setParams(id ? { eventId: id } : {}, { replace: true });
   };
+
+  const handleAddMore = () => setVisibleCount((n) => Math.min(MAX_IMAGES, n + STEP));
 
   /* ---------- choose / remove a picture ---------- */
   const handleFile = async (index, e) => {
@@ -148,7 +160,7 @@ const UploadEventImages = () => {
       setMsg({
         type: "ok",
         text: images.length
-          ? `${images.length} image(s) uploaded. They now show on the event page.`
+          ? `${images.length} image(s) uploaded. They now show in "View Event Images" on the event page.`
           : "All images were removed from this event.",
       });
     } catch (err) {
@@ -161,7 +173,7 @@ const UploadEventImages = () => {
     }
   };
 
-  // open the public event page of the chosen event
+  // open the public event page of the chosen event (posters go along, so the gallery shows them)
   const viewEventPage = () => {
     if (!event) return;
     const e = event.raw;
@@ -180,6 +192,8 @@ const UploadEventImages = () => {
           contactNo: e.contactNo || e.contactNumber || e.contact || "",
           entry: e.entryFee,
           image: toImageUrl(e.image1) || "",
+          image2: toImageUrl(e.image2) || "",
+          images: [e.image1, e.image2].filter(Boolean).map((p) => toImageUrl(p)),
         },
       },
     });
@@ -224,39 +238,52 @@ const UploadEventImages = () => {
         {loadingImages ? (
           <div className="uei-loading"><Loader2 size={22} className="uei-spin" /> Loading images...</div>
         ) : (
-          <div className="uei-grid">
-            {slots.map((slot, i) => (
-              <div className={`uei-slot${slot.src ? " has-image" : ""}${!eventId ? " disabled" : ""}`} key={i}>
-                <div className="uei-slot-title">Image {i + 1}</div>
+          <>
+            <div className="uei-grid">
+              {slots.slice(0, visibleCount).map((slot, i) => (
+                <div className={`uei-slot${slot.src ? " has-image" : ""}${!eventId ? " disabled" : ""}`} key={i}>
+                  <div className="uei-slot-title">Image {i + 1}</div>
 
-                <label className="uei-choose">
-                  <input
-                    key={slot.key}
-                    type="file"
-                    accept="image/png, image/jpeg"
-                    disabled={!eventId}
-                    onChange={(e) => handleFile(i, e)}
-                  />
-                  <span className="uei-choose-btn"><ImagePlus size={15} /> Choose file</span>
-                  <span className="uei-choose-name">{slot.name || "No file chosen"}</span>
-                </label>
+                  <label className="uei-choose">
+                    <input
+                      key={slot.key}
+                      type="file"
+                      accept="image/png, image/jpeg"
+                      disabled={!eventId}
+                      onChange={(e) => handleFile(i, e)}
+                    />
+                    <span className="uei-choose-btn"><ImagePlus size={15} /> Choose file</span>
+                    <span className="uei-choose-name">{slot.name || "No file chosen"}</span>
+                  </label>
 
-                {/* small preview in the same box */}
-                <div className="uei-preview">
-                  {slot.src ? (
-                    <>
-                      <img src={slot.src} alt={`Preview of image ${i + 1}`} />
-                      <button type="button" className="uei-remove" onClick={() => removeSlot(i)} aria-label={`Remove image ${i + 1}`} title="Remove">
-                        <X size={14} />
-                      </button>
-                    </>
-                  ) : (
-                    <span className="uei-placeholder">Preview</span>
-                  )}
+                  {/* small preview in the same box */}
+                  <div className="uei-preview">
+                    {slot.src ? (
+                      <>
+                        <img src={slot.src} alt={`Preview of image ${i + 1}`} />
+                        <button type="button" className="uei-remove" onClick={() => removeSlot(i)} aria-label={`Remove image ${i + 1}`} title="Remove">
+                          <X size={14} />
+                        </button>
+                      </>
+                    ) : (
+                      <span className="uei-placeholder">Preview</span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+
+            {/* centered "Add More": adds 4 boxes (one row) each click, up to the maximum */}
+            <div className="uei-more">
+              {canAddMore ? (
+                <button type="button" className="uei-more-btn" onClick={handleAddMore} disabled={!eventId}>
+                  <Plus size={16} /> Add More 
+                </button>
+              ) : (
+                <span className="uei-more-note">Maximum {MAX_IMAGES} images reached</span>
+              )}
+            </div>
+          </>
         )}
 
         <div className="uei-actions">

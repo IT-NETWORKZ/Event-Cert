@@ -16,77 +16,59 @@ import {
   FaReceipt,
   FaCreditCard,
   FaCommentAlt,
-  FaFileContract,
 } from "react-icons/fa";
 import { NavLink } from "react-router-dom";
 import PromoCode from "../../common/promocode/PromoCode";
+import { getAdminDashboard, getApiError } from "../../../api/adminService";
+// Card layout only (no numbers). `key` is the field returned by getAdminDashboard,
+// `suffix` is appended after the number (e.g. "+").
+const CARD_CONFIG = [
+  { key: "eventsUsed", title: "Total Events Used", icon: <FaCalendarAlt />, theme: "card-theme-teal" },
+  { key: "designs", title: "Readymade Cards Designs", icon: <FaDraftingCompass />, theme: "card-theme-teal", suffix: "+" },
+  { key: "categories", title: "Active Categories", icon: <FaLayerGroup />, theme: "card-theme-error", suffix: "+" },
+  { key: "cardsGenerated", title: "Cards Generated", icon: <FaGraduationCap />, theme: "card-theme-success" },
+  { key: "cities", title: "Cities Serviced", icon: <FaCity />, theme: "card-theme-teal" },
+  { key: "countries", title: "Countries Reached", icon: <FaGlobeAmericas />, theme: "card-theme-teal" },
+  { key: "remainingEvents", title: "Remaining Events Stock", icon: <FaDollyFlatbed />, theme: "card-theme-error" },
+  { key: "remainingCards", title: "Remaining Cards Stock", icon: <FaReceipt />, theme: "card-theme-success" },
+];
 
 const Dashboard = () => {
   const location = useLocation();
   const [showProfilePopup, setShowProfilePopup] = useState(false);
 
-  const dashboardData = {
-    eventsUsed: 2450,
-    designs: "20000+",
-    categories: "500+",
-    certificates: 120500,
-    cities: 185,
-    countries: 35,
-    eventStock: 150,
-    certificateStock: 5000,
+  const [stats, setStats] = useState(null); // null until the API answers
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // ---- load dashboard numbers from the API ----
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setLoading(true);
+        setError("");
+        const data = await getAdminDashboard();
+        if (!cancelled) setStats(data);
+      } catch (err) {
+        if (!cancelled) setError(getApiError(err, "Could not load dashboard data."));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const formatValue = (card) => {
+    if (loading || !stats) return "—";
+    return `${Number(stats[card.key] ?? 0).toLocaleString("en-IN")}${card.suffix || ""}`;
   };
 
-  const cards = [
-    {
-      title: "Total Events Used",
-      value: dashboardData.eventsUsed,
-      icon: <FaCalendarAlt />,
-      theme: "card-theme-teal",
-    },
-    {
-      title: "Readymade Cards Designs",
-      value: dashboardData.designs,
-      icon: <FaDraftingCompass />,
-      theme: "card-theme-teal",
-    },
-    {
-      title: "Active Categories",
-      value: dashboardData.categories,
-      icon: <FaLayerGroup />,
-      theme: "card-theme-error",
-    },
-    {
-      title: "Cards Generated",
-      value: dashboardData.certificates,
-      icon: <FaGraduationCap />,
-      theme: "card-theme-success",
-    },
-    {
-      title: "Cities Serviced",
-      value: dashboardData.cities,
-      icon: <FaCity />,
-      theme: "card-theme-teal",
-    },
-    {
-      title: "Countries Reached",
-      value: dashboardData.countries,
-      icon: <FaGlobeAmericas />,
-      theme: "card-theme-teal",
-    },
-    {
-      title: "Remaining Events Stock",
-      value: dashboardData.eventStock,
-      icon: <FaDollyFlatbed />,
-      theme: "card-theme-error",
-    },
-    {
-      title: "Remaining Cards Stock",
-      value: dashboardData.certificateStock,
-      icon: <FaReceipt />,
-      theme: "card-theme-success",
-    },
-  ];
-
+  // ---- welcome confetti / popups (unchanged) ----
   useEffect(() => {
     if (location.pathname !== "/admin/dashboard") return;
 
@@ -114,12 +96,7 @@ const Dashboard = () => {
   };
 
   const startConfetti = () => {
-    const defaults = {
-      spread: 60,
-      startVelocity: 30,
-      ticks: 200,
-      zIndex: 9999,
-    };
+    const defaults = { spread: 60, startVelocity: 30, ticks: 200, zIndex: 9999 };
 
     const fire = (particleRatio, opts) => {
       confetti({
@@ -154,13 +131,19 @@ const Dashboard = () => {
 
       <section className="dashboard-wrapper">
         <div className="container-fluid dashboard-container">
+          {error && (
+            <div className="alert alert-danger" role="alert">
+              {error}
+            </div>
+          )}
+
           <div className="row g-4">
-            {cards.map((card, index) => (
-              <div className="col-12 col-sm-6 col-lg-3 d-flex" key={index}>
+            {CARD_CONFIG.map((card) => (
+              <div className="col-12 col-sm-6 col-lg-3 d-flex" key={card.key}>
                 <div className={`premium-card ${card.theme} w-100`}>
                   <div className="card-icon">{card.icon}</div>
                   <div className="card-content">
-                    <h3>{card.value.toLocaleString("en-IN")}</h3>
+                    <h3>{formatValue(card)}</h3>
                     <p>{card.title}</p>
                   </div>
                 </div>
@@ -182,13 +165,6 @@ const Dashboard = () => {
                   <FaCommentAlt />
                   <span>Feedback</span>
                 </NavLink>
-              </li>
-
-              <li>
-                {/* <NavLink to="/admin/terms">
-                  <FaFileContract />
-                  <span>T&amp;C</span>
-                </NavLink> */}
               </li>
             </ul>
           </div>
@@ -225,24 +201,13 @@ const Dashboard = () => {
             </div>
 
             <div className="modal-body guide-body">
-              <div
-                id="carouselExampleIndicators"
-                className="carousel slide"
-                data-bs-ride="carousel"
-              >
+              <div id="carouselExampleIndicators" className="carousel slide" data-bs-ride="carousel">
                 <div className="carousel-inner">
-                  <div className="carousel-item active">
-                    <img src="/img/Pop-ups_Redirects/step_1.png" className="d-block w-100" alt="" />
-                  </div>
-                  <div className="carousel-item">
-                    <img src="/img/Pop-ups_Redirects/step_2.png" className="d-block w-100" alt="" />
-                  </div>
-                  <div className="carousel-item">
-                    <img src="/img/Pop-ups_Redirects/step_3.png" className="d-block w-100" alt="" />
-                  </div>
-                  <div className="carousel-item">
-                    <img src="/img/Pop-ups_Redirects/step_4.png" className="d-block w-100" alt="" />
-                  </div>
+                  {[1, 2, 3, 4].map((n) => (
+                    <div className={`carousel-item${n === 1 ? " active" : ""}`} key={n}>
+                      <img src={`/img/Pop-ups_Redirects/step_${n}.png`} className="d-block w-100" alt="" />
+                    </div>
+                  ))}
                 </div>
 
                 <button

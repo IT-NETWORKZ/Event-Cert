@@ -35,7 +35,11 @@ try {
 }
 
 const api = axios.create({
+<<<<<<< HEAD
+  // baseURL: "https://eventcert.com/api",
+=======
  //baseURL: "https://eventcert.com/api",
+>>>>>>> 55a74adf4f49ccb14870ee133bbe43a061c86afe
    baseURL: "https://localhost:7151",
   withCredentials: true,
 });
@@ -94,6 +98,7 @@ api.interceptors.request.use((config) => {
   if (tokenStore.access) {
     config.headers.Authorization = `Bearer ${tokenStore.access}`;
   }
+
   return config;
 });
 
@@ -105,6 +110,20 @@ api.interceptors.response.use(
   async (error) => {
     const original = error.config;
     const url = original?.url || "";
+
+    // Some servers (IIS / hosting firewall) block PATCH with 403/405.
+    // Retry once as POST (the API has matching [HttpPost] routes).
+    const blockedStatus = error.response?.status;
+    if (
+      original &&
+      String(original.method).toLowerCase() === "patch" &&
+      (blockedStatus === 403 || blockedStatus === 405) &&
+      !original._patchAsPost
+    ) {
+      original._patchAsPost = true;
+      original.method = "post";
+      return api(original);
+    }
     const isAuthCall =
       url.includes("/auth/login") ||
       url.includes("/auth/superadmin/login") ||

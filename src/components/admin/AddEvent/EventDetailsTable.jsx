@@ -70,6 +70,23 @@ const AddEvent = () => {
   ];
 
   /* ==========================================================================
+     ENABLE / DISABLE EVENT
+     Active  -> Disabled  (button shows "Disable")
+     Disabled / Cancelled -> Active  (button shows "Enable")
+     ========================================================================== */
+  const handleToggleStatus = async (row) => {
+    const enable = row.status !== "Active";
+    const nextStatus = enable ? "Active" : "Disabled";
+
+    // When you connect the real API, call it here first and only update the table if it succeeds:
+    // await setEventStatus(row.id, enable);   // from adminService
+
+    setEventsList((prev) =>
+      prev.map((r) => (r.id === row.id ? { ...r, status: nextStatus } : r))
+    );
+  };
+
+  /* ==========================================================================
      DATATABLE COLUMN DEFINITIONS
      ========================================================================== */
   const eventColumns = [
@@ -137,16 +154,32 @@ const AddEvent = () => {
       header: "Action",
       id: "actions", // Keep pure ID here because it acts as an unmapped column layout
       meta: { className: "text-center" },
-      cell: (info) => (
-        <button
-          type="button"
-          className="btn btn-sm btn-outline-success px-3 py-1"
-          style={{ borderRadius: "15px", fontSize: "12px" }}
-          onClick={() => handleEditRow(info.row.original)}
-        >
-          Edit
-        </button>
-      ),
+      cell: (info) => {
+        const row = info.row.original;
+        const isActive = row.status === "Active";
+
+        return (
+          <div className="row-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-success px-3 py-1"
+              style={{ borderRadius: "15px", fontSize: "12px" }}
+              onClick={() => handleEditRow(row)}
+            >
+              Edit
+            </button>
+
+            <button
+              type="button"
+              className={`btn-toggle-status ${isActive ? "disable" : "enable"}`}
+              onClick={() => handleToggleStatus(row)}
+              title={isActive ? "Disable this event" : "Enable this event"}
+            >
+              {isActive ? "Disable" : "Enable"}
+            </button>
+          </div>
+        );
+      },
     },
   ];
 
@@ -187,6 +220,8 @@ const AddEvent = () => {
   const handleSubmit = (e) => {
     e.preventDefault();
 
+    // NOTE: "status" is NOT part of this record, so editing an event never changes
+    // whether it is enabled or disabled (it used to reset every edited event to Active).
     const eventRecord = {
       advStartDate: formData.advStartDate || "-",
       advCompletionDate: formData.advCompletionDate || "-",
@@ -202,7 +237,6 @@ const AddEvent = () => {
       mode: formData.mode,
       entryFee: formData.entryFee || "0",
       instructions: formData.instructions,
-      status: "Active",
     };
 
     if (editingId !== null) {
@@ -211,7 +245,8 @@ const AddEvent = () => {
       );
       setEditingId(null);
     } else {
-      setEventsList((prev) => [{ id: Date.now(), ...eventRecord }, ...prev]);
+      // a new event starts enabled
+      setEventsList((prev) => [{ id: Date.now(), ...eventRecord, status: "Active" }, ...prev]);
     }
 
     setFormData(emptyFormData);

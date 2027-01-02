@@ -33,7 +33,7 @@ const durationOptions = [
 
 const registrationTypes = ["Both", "Individual", "Group"];
 const MAX_DOMAINS = 5;
-const BUY_PLAN_ROUTE = "/admin/buy-plan"; // <-- change to your real "buy / subscription plan" route
+const BUY_PLAN_ROUTE = "/admin/subscriptionplan"; // <-- change to your real "buy / subscription plan" route
 const emptyDomain = { name: "", inchargeName: "", inchargeMobile: "" };
 
 const emptyFormData = {

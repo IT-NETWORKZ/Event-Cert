@@ -1,4 +1,3 @@
-
 /* =====================================
         MAIN NAVBAR
 ===================================== */
@@ -73,7 +72,7 @@
 
 .navbar-logo {
     width: 170px;
-    height: auto;
+    height: 100%;
 
     object-fit: contain;
     display: block;
@@ -131,9 +130,14 @@
     transition: color 0.3s ease;
 }
 
-/* Welcome User Text */
+/* Welcome User Text (long names are cut with "...") */
 
 .profile-trigger span {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
     font-size: 16px;
     font-weight: 600;
     color: #333333;
@@ -152,7 +156,7 @@
 }
 
 /* =====================================
-        USER ICON
+        USER ICON (shown when no photo)
 ===================================== */
 
 .user-icon {
@@ -169,6 +173,32 @@
 
 .profile-trigger:hover .user-icon {
     transform: scale(1.08);
+}
+
+/* =====================================
+        PROFILE PHOTO
+===================================== */
+
+.profile-avatar {
+    width: 50px;
+    height: 50px;
+
+    border-radius: 50%;
+    object-fit: contain;      /* photo stays round, never stretched */
+    flex-shrink: 0;
+    display: block;
+
+    border: 2px solid #009688;
+    background: #F4F7F9;
+
+    cursor: pointer;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.profile-trigger:hover .profile-avatar,
+.profile-trigger[aria-expanded="true"] .profile-avatar {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 3px rgba(0, 150, 136, 0.2);
 }
 
 /* =====================================
@@ -310,12 +340,18 @@
         height: 36px;
     }
 
+    .profile-avatar {
+        width: 36px;
+        height: 36px;
+    }
+
     .profile-trigger {
         gap: 8px;
         padding: 6px 8px;
     }
 
     .profile-trigger span {
+        max-width: 110px;
         font-size: 14px;
     }
 
@@ -353,7 +389,17 @@
         padding: 5px;
     }
 
+    /* only the photo on very small screens, so the bar never overflows */
+    .profile-trigger span {
+        display: none;
+    }
+
     .user-icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .profile-avatar {
         width: 32px;
         height: 32px;
     }

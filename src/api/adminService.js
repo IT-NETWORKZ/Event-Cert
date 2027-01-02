@@ -35,7 +35,6 @@ export const toImageUrl = (path) => {
 };
 
 /* ---------- EVENTS ---------- */
-
 // "14:30" -> "02:30 PM" (leaves values that already contain AM/PM untouched)
 const toEventTime = (value) => {
   if (!value) return "";
@@ -225,8 +224,6 @@ export const setEventStatus = async (id, enabled) => {
   const { data } = await api.patch(`/admin/events/${id}/status`, { isEnabled: enabled });
   return data;
 };
-
-
 /* ---------- RECIPIENTS (Custom+) ---------- */
 
 // Readable message from an axios error (backend sends plain text, a JSON string, or { message / title })
@@ -708,4 +705,30 @@ export const verifySubscriptionPayment = async ({
     razorpaySignature,
   });
   return data; // { success, message, data }
+};
+
+// ---new---
+
+/* ---------- DASHBOARD ---------- */
+// GET api/admin/dashboard
+export const getAdminDashboard = async () => {
+  const { data } = await api.get("/admin/dashboard");
+  const d = data?.data ?? data?.dashboard ?? data ?? {};
+
+  const num = (...names) => {
+    const v = readKey(d, ...names);
+    const n = Number(v);
+    return v == null || v === "" || Number.isNaN(n) ? 0 : n;
+  };
+
+  return {
+    eventsUsed: num("eventsused", "totaleventsused", "totalevents"),
+    designs: num("designs", "readymadedesigns", "totaldesigns", "cardsdesigns"),
+    categories: num("categories", "activecategories", "totalcategories"),
+    cardsGenerated: num("cardsgenerated", "certificates", "certificatesgenerated", "totalcardsgenerated"),
+    cities: num("cities", "citiesserviced", "totalcities"),
+    countries: num("countries", "countriesreached", "totalcountries"),
+    remainingEvents: num("remainingevents", "eventstock", "remainingeventsstock"),
+    remainingCards: num("remainingcards", "cardstock", "certificatestock", "remainingcardsstock"),
+  };
 };

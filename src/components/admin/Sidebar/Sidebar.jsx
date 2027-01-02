@@ -157,16 +157,7 @@ const SidebarComponent = ({ collapsed, toggled, setToggled }) => {
             Upload & Share
           </MenuItem>
 
-          <MenuItem
-            title="Add Participants"
-            icon={<FaUserPlus />}
-            component={<NavLink to="/admin/add-participants" />}
-            className={
-              isActive("/admin/add-participants") ? "active-item" : ""
-            }
-          >
-            Add Participants
-          </MenuItem>
+    
 
         </Menu>
       </Sidebar>
