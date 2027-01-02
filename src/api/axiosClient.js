@@ -35,11 +35,7 @@ try {
 }
 
 const api = axios.create({
-<<<<<<< HEAD
-  // baseURL: "https://eventcert.com/api",
-=======
  //baseURL: "https://eventcert.com/api",
->>>>>>> 55a74adf4f49ccb14870ee133bbe43a061c86afe
    baseURL: "https://localhost:7151",
   withCredentials: true,
 });
